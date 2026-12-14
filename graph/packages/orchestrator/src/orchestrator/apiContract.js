@@ -2,72 +2,66 @@
 // This module is the single descriptive contract for that transport: status
 // pages, OpenAPI, Swagger UI and coverage tests all consume the same records.
 
+const AREAS = [
+  {
+    id: 'infrastructure',
+    title: 'Infrastructure and ingestion',
+    description: 'Raising managed components and creating or replacing the materialized graph. These operations own processes, ports, readiness and the extraction lifecycle.',
+  },
+  {
+    id: 'graph',
+    title: 'Graph consumption',
+    description: 'Working with an already materialized graph: analysis, annotations, diagrams, functions, phases, features and UI exploration. These operations never start or stop infrastructure.',
+  },
+  {
+    id: 'meta',
+    title: 'Documentation and discovery',
+    description: 'Entry points, health, operational knowledge and the machine-readable contract itself.',
+  },
+];
+
+const AREA_BY_TAG = {
+  'Infrastructure · Status': 'infrastructure',
+  'Infrastructure · Ingestion': 'infrastructure',
+  'Infrastructure · Services': 'infrastructure',
+  'Graph · Analysis': 'graph',
+  'Graph · Annotations': 'graph',
+  'Graph · Diagrams': 'graph',
+  'Graph · Functions': 'graph',
+  'Graph · Phases': 'graph',
+  'Graph · Features': 'graph',
+  'Graph · UI Explorer': 'graph',
+  Documentation: 'meta',
+};
+
 const TAGS = [
+  ['Infrastructure · Status', 'Read-only snapshots of managed processes, ports, readiness and infrastructure.'],
+  ['Infrastructure · Ingestion', 'Extraction planning, execution, scoped imports and graph reset; everything that creates or replaces the materialized graph.'],
+  ['Infrastructure · Services', 'Lifecycle actions for local dev, browser, relay, Redis and Neo4j services.'],
+  ['Graph · Analysis', 'Derived levels, annotation candidate evidence, unresolved references and external-affector queries over the materialized graph.'],
+  ['Graph · Annotations', 'Graph-first annotation storage, resolution and job workflows.'],
+  ['Graph · Diagrams', 'draw.io generation and annotation synchronization.'],
+  ['Graph · Functions', 'Function-flow graph loading and rendering.'],
+  ['Graph · Phases', 'Phase selection, graph loading and rendering.'],
+  ['Graph · Features', 'Feature restoration, graph rendering, runtime evidence and repros.'],
+  ['Graph · UI Explorer', 'Business-object and UI-surface exploration.'],
   ['Documentation', 'Discovery, health, operational guides and the OpenAPI contract.'],
-  ['Status', 'Read-only snapshots of managed processes and infrastructure.'],
-  ['Extraction', 'Graph extraction planning, execution and scoped imports.'],
-  ['Annotations', 'Graph-first annotation storage, resolution and job workflows.'],
-  ['Graph', 'General graph queries and database administration.'],
-  ['Diagrams', 'draw.io generation and annotation synchronization.'],
-  ['Functions', 'Function-flow graph loading and rendering.'],
-  ['Phases', 'Phase selection, graph loading and rendering.'],
-  ['Features', 'Feature restoration, graph rendering, runtime evidence and repros.'],
-  ['UI Explorer', 'Business-object and UI-surface exploration.'],
-  ['Services', 'Lifecycle actions for local dev, browser, relay, Redis and Neo4j services.'],
 ];
 
 const GROUPS = [
-  ['Documentation', 'GET', [
-    '/', '/health', '/api/docs', '/swagger', '/api/openapi.json', '/api/docs/audit',
-    '/api/knowledge/orchestrator', '/api/knowledge/restart-orchestrator',
-  ]],
-  ['Status', 'GET', [
+  ['Infrastructure · Status', 'GET', [
     '/api/status/gateway', '/api/status/ordinary-dev-server', '/api/status/neo4j',
     '/api/status/playwright-devops', '/api/status/mocked-dev-server',
     '/api/status/reverse-observation', '/api/status/runtime-ingestion',
     '/api/status/infra-readiness', '/api/status/repro-monitor',
     '/api/status/process-diagnostics', '/api/status/processes',
   ]],
-  ['Extraction', 'GET', ['/api/extract/plan', '/api/extract/preflight', '/api/extract/status']],
-  ['Graph', 'GET', ['/api/graph/ranking/plan', '/api/graph/ranking/preflight', '/api/graph/ranking/status']],
-  ['Graph', 'GET', ['/api/graph/annotation-inventory/plan', '/api/graph/annotation-inventory/preflight', '/api/graph/annotation-inventory/status', '/api/graph/annotation-inventory/subjects']],
-  ['Graph', 'POST', ['/api/graph/annotation-inventory/run', '/api/graph/annotation-inventory/recover']],
-  ['Graph', 'GET', ['/api/graph/annotation-inventory/audit/plan', '/api/graph/annotation-inventory/audit/preflight', '/api/graph/annotation-inventory/audit/status', '/api/graph/annotation-inventory/audit/records']],
-  ['Graph', 'POST', ['/api/graph/annotation-inventory/audit/run']],
-  ['Graph', 'POST', ['/api/graph/ranking/run', '/api/graph/ranking/persist', '/api/graph/ranking/recover']],
-  ['Extraction', 'POST', [
+  ['Infrastructure · Ingestion', 'GET', ['/api/extract/plan', '/api/extract/preflight', '/api/extract/status']],
+  ['Infrastructure · Ingestion', 'POST', [
     '/api/actions/run-extract', '/api/actions/import-functions', '/api/actions/stop-extract',
+    '/api/actions/reset-graph-database',
   ]],
-  ['Annotations', 'GET', [
-    '/api/annotations/graphql/schema', '/api/graphql/schema',
-    '/api/graph/annotation-profiles', '/api/graph/annotations', '/api/annotation-jobs/{jobId}',
-  ]],
-  ['Annotations', 'POST', [
-    '/api/annotations/graphql', '/api/graphql',
-    '/api/graph/annotations/upsert', '/api/graph/annotations/resolve',
-    '/api/graph/annotations/complete', '/api/graph/annotations/workflow/start',
-    '/api/graph/annotations/workflow/complete', '/api/annotation-jobs',
-    '/api/annotation-jobs/{jobId}/lease-next', '/api/annotation-tasks/{taskId}/complete',
-  ]],
-  ['Graph', 'POST', ['/api/graph/external-affectors', '/api/actions/reset-graph-database']],
-  ['Diagrams', 'POST', ['/api/diagrams/annotations/insert', '/api/diagrams/annotations/update']],
-  ['Functions', 'POST', ['/api/functions/flow-graph', '/api/functions/flow-draw']],
-  ['Phases', 'POST', [
-    '/api/phases/get', '/api/phases/path-graph', '/api/phases/path-graph-draw', '/api/phases/swimlane-draw',
-  ]],
-  ['Features', 'POST', [
-    '/api/features/get', '/api/features/make-repro', '/api/features/path-graph',
-    '/api/features/path-graph-draw', '/api/features/draw', '/api/features/runtime-node-logs',
-    '/api/features/run-repro',
-  ]],
-  ['UI Explorer', 'GET', [
-    '/ui-explorer', '/api/ui-explorer/roots', '/api/ui-explorer/top-blocks',
-    '/api/ui-explorer/children', '/api/ui-explorer/surface',
-    '/api/ui-explorer/affordance-flow', '/api/ui-explorer/object-functions',
-    '/api/ui-explorer/objects', '/api/ui-explorer/object-paths',
-    '/api/ui-explorer/modal-strict-diagnostics',
-  ]],
-  ['Services', 'POST', [
+  ['Infrastructure · Services', 'POST', [
     '/api/actions/start-ordinary-dev-server', '/api/actions/stop-ordinary-dev-server',
     '/api/actions/start-mocked-dev-server', '/api/actions/stop-mocked-dev-server',
     '/api/actions/cleanup-mocked-dev-server', '/api/actions/launch-graph-session',
@@ -78,6 +72,45 @@ const GROUPS = [
     '/api/actions/start-neo4j', '/api/actions/restart-infra-readiness',
     '/api/actions/restart-orchestrator', '/api/actions/recover-neo4j',
     '/api/actions/repair-runtime-materialization', '/api/actions/cleanup-runtime-ingestion',
+  ]],
+  ['Graph · Analysis', 'GET', ['/api/graph/ranking/plan', '/api/graph/ranking/preflight', '/api/graph/ranking/status']],
+  ['Graph · Analysis', 'GET', ['/api/graph/annotation-inventory/plan', '/api/graph/annotation-inventory/preflight', '/api/graph/annotation-inventory/status', '/api/graph/annotation-inventory/subjects']],
+  ['Graph · Analysis', 'POST', ['/api/graph/annotation-inventory/run', '/api/graph/annotation-inventory/recover']],
+  ['Graph · Analysis', 'GET', ['/api/graph/annotation-inventory/audit/plan', '/api/graph/annotation-inventory/audit/preflight', '/api/graph/annotation-inventory/audit/status', '/api/graph/annotation-inventory/audit/records']],
+  ['Graph · Analysis', 'POST', ['/api/graph/annotation-inventory/audit/run']],
+  ['Graph · Analysis', 'POST', ['/api/graph/ranking/run', '/api/graph/ranking/persist', '/api/graph/ranking/recover']],
+  ['Graph · Analysis', 'POST', ['/api/graph/external-affectors']],
+  ['Graph · Annotations', 'GET', [
+    '/api/annotations/graphql/schema', '/api/graphql/schema',
+    '/api/graph/annotation-profiles', '/api/graph/annotations', '/api/annotation-jobs/{jobId}',
+  ]],
+  ['Graph · Annotations', 'POST', [
+    '/api/annotations/graphql', '/api/graphql',
+    '/api/graph/annotations/upsert', '/api/graph/annotations/resolve',
+    '/api/graph/annotations/complete', '/api/graph/annotations/workflow/start',
+    '/api/graph/annotations/workflow/complete', '/api/annotation-jobs',
+    '/api/annotation-jobs/{jobId}/lease-next', '/api/annotation-tasks/{taskId}/complete',
+  ]],
+  ['Graph · Diagrams', 'POST', ['/api/diagrams/annotations/insert', '/api/diagrams/annotations/update']],
+  ['Graph · Functions', 'POST', ['/api/functions/flow-graph', '/api/functions/flow-draw']],
+  ['Graph · Phases', 'POST', [
+    '/api/phases/get', '/api/phases/path-graph', '/api/phases/path-graph-draw', '/api/phases/swimlane-draw',
+  ]],
+  ['Graph · Features', 'POST', [
+    '/api/features/get', '/api/features/make-repro', '/api/features/path-graph',
+    '/api/features/path-graph-draw', '/api/features/draw', '/api/features/runtime-node-logs',
+    '/api/features/run-repro',
+  ]],
+  ['Graph · UI Explorer', 'GET', [
+    '/ui-explorer', '/api/ui-explorer/roots', '/api/ui-explorer/top-blocks',
+    '/api/ui-explorer/children', '/api/ui-explorer/surface',
+    '/api/ui-explorer/affordance-flow', '/api/ui-explorer/object-functions',
+    '/api/ui-explorer/objects', '/api/ui-explorer/object-paths',
+    '/api/ui-explorer/modal-strict-diagnostics',
+  ]],
+  ['Documentation', 'GET', [
+    '/', '/health', '/api/docs', '/swagger', '/api/openapi.json', '/api/docs/audit',
+    '/api/knowledge/orchestrator', '/api/knowledge/restart-orchestrator',
   ]],
 ];
 
@@ -106,7 +139,7 @@ const DETAILS = {
   'GET /api/docs': ['Open Swagger UI', 'Interactive Swagger UI generated from the live orchestrator contract.'],
   'GET /swagger': ['Open the Swagger UI alias', 'Compatibility alias for /api/docs.'],
   'GET /api/openapi.json': ['Read the OpenAPI document', 'Returns the OpenAPI 3.1 document used by Swagger UI.'],
-  'GET /api/docs/audit': ['Audit the HTTP contract', 'Summarizes route groups, aliases, destructive actions and contract coverage.'],
+  'GET /api/docs/audit': ['Audit the HTTP contract', 'Summarizes API areas, route groups, aliases, destructive actions and contract coverage.'],
   'GET /api/status/gateway': ['Inspect the orchestrator', 'Returns process identity, uptime, route catalog and extraction status.'],
   'GET /api/status/process-diagnostics': ['Inspect managed processes', 'Aggregates process ownership, ports, readiness and bounded log tails.'],
   'GET /api/status/processes': ['Inspect managed processes (legacy alias)', 'Deprecated compatibility alias for /api/status/process-diagnostics.'],
@@ -215,6 +248,7 @@ export const ORCHESTRATOR_API_OPERATIONS = Object.freeze(GROUPS.flatMap(([tag, m
       method,
       path: pathname,
       tag,
+      area: AREA_BY_TAG[tag],
       operationId: operationId(method, pathname),
       summary,
       description,
@@ -246,6 +280,7 @@ export function buildApiRouteCatalog(baseUrl = 'http://127.0.0.1:8791/') {
     method: operation.method,
     path: operation.path,
     url: routeUrl(operation.path, baseUrl),
+    area: operation.area,
     tag: operation.tag,
     summary: operation.summary,
     notes: [
@@ -325,6 +360,7 @@ function openApiOperation(operation) {
   ];
   return {
     tags: [operation.tag],
+    'x-api-area': operation.area,
     operationId: operation.operationId,
     summary: operation.summary,
     description: `${operation.description}${operation.destructive ? '\n\n**Destructive operation.**' : ''}`,
@@ -359,10 +395,15 @@ export function buildOpenApiDocument(baseUrl = 'http://127.0.0.1:8791/') {
     info: {
       title: 'graphKoda Graph Orchestrator API',
       version: '1.0.0',
-      description: 'Local HTTP control plane for graph extraction, annotation workflows, diagrams, runtime repros and managed development services.',
+      description: 'Local HTTP control plane for graph extraction, annotation workflows, diagrams, runtime repros and managed development services. Infrastructure and graph-ingestion operations are kept apart from graph-consumption operations; every operation declares its area.',
     },
     servers: [{ url: new URL('/', baseUrl).toString().replace(/\/$/, ''), description: 'Current orchestrator process' }],
-    tags: TAGS.map(([name, description]) => ({ name, description })),
+    tags: TAGS.map(([name, description]) => ({ name, description, 'x-api-area': AREA_BY_TAG[name] })),
+    'x-api-areas': AREAS.map(({ id, title, description }) => ({ id, title, description })),
+    'x-tagGroups': AREAS.map((area) => ({
+      name: area.title,
+      tags: TAGS.filter(([name]) => AREA_BY_TAG[name] === area.id).map(([name]) => name),
+    })),
     paths,
     components: { schemas },
   };
@@ -371,18 +412,31 @@ export function buildOpenApiDocument(baseUrl = 'http://127.0.0.1:8791/') {
 /** Return a small machine-readable review of compatibility and safety markers. */
 export function buildApiContractAudit() {
   const byTag = Object.fromEntries(TAGS.map(([tag]) => [tag, 0]));
-  ORCHESTRATOR_API_OPERATIONS.forEach((operation) => { byTag[operation.tag] += 1; });
+  const byArea = Object.fromEntries(AREAS.map(({ id }) => [id, 0]));
+  ORCHESTRATOR_API_OPERATIONS.forEach((operation) => {
+    byTag[operation.tag] += 1;
+    byArea[operation.area] += 1;
+  });
   return {
     ok: true,
     operationCount: ORCHESTRATOR_API_OPERATIONS.length,
     pathCount: new Set(ORCHESTRATOR_API_OPERATIONS.map((operation) => operation.path)).size,
     byTag,
+    byArea,
+    areas: AREAS.map(({ id, title, description }) => ({
+      id,
+      title,
+      description,
+      tags: TAGS.filter(([tag]) => AREA_BY_TAG[tag] === id).map(([tag]) => tag),
+      operationCount: byArea[id],
+    })),
     aliases: ORCHESTRATOR_API_OPERATIONS.filter((operation) => operation.aliasFor)
       .map(({ method, path, aliasFor }) => ({ method, path, aliasFor })),
     destructiveOperations: ORCHESTRATOR_API_OPERATIONS.filter((operation) => operation.destructive)
       .map(({ method, path }) => ({ method, path })),
     guarantees: [
       'Every routed HTTP operation is represented in ORCHESTRATOR_API_OPERATIONS.',
+      'Every operation belongs to exactly one API area.',
       'Swagger UI, OpenAPI JSON and the gateway route catalog use the same contract.',
       'A source-level coverage test detects undocumented router branches.',
     ],

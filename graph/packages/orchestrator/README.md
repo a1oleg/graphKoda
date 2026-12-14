@@ -40,18 +40,25 @@ HTTP server (orchestrator.js)
 и требует их полного совпадения с контрактом. Поэтому новый endpoint нельзя
 добавить «мимо» OpenAPI и каталога статуса.
 
-## Таксономия
+## Пространства API
 
-Публичные операции разделены на группы:
+Контракт разделён на два пространства с разным жизненным циклом; это видно и в
+OpenAPI, и в каталоге маршрутов:
 
-- Documentation — discovery, health, knowledge, OpenAPI и Swagger;
-- Status — только чтение состояния процессов и инфраструктуры;
-- Extraction — plan/preflight/status и управление импортом;
-- Annotations — хранение, DAG resolution и persistent jobs;
-- Graph — общие graph-запросы и административные операции;
-- Diagrams, Functions, Phases, Features — построение соответствующих моделей;
-- UI Explorer — UI/business-object проекции;
-- Services — управление локальными процессами и readiness.
+- **Infrastructure and ingestion** — поднятие компонентов и создание/замена
+  графа: `Infrastructure · Status`, `Infrastructure · Ingestion`,
+  `Infrastructure · Services`;
+- **Graph consumption** — работа с уже материализованным графом:
+  `Graph · Analysis`, `Graph · Annotations`, `Graph · Diagrams`,
+  `Graph · Functions`, `Graph · Phases`, `Graph · Features`,
+  `Graph · UI Explorer`.
+
+Отдельно остаётся `Documentation` — discovery, health, knowledge, OpenAPI и
+Swagger.
+
+Пространство машиночитаемо: у каждой операции в OpenAPI есть `x-api-area`,
+теги сгруппированы через `x-tagGroups`, каталог `/api/status/gateway` содержит
+поле `area`, а `/api/docs/audit` — разбивку `byArea`.
 
 Существующие URL сохранены для совместимости. Alias помечаются `deprecated` в
 OpenAPI. Потенциально разрушительные операции отмечаются отдельно и обязаны иметь

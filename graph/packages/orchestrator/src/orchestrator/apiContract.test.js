@@ -64,3 +64,33 @@ test('the audit and Swagger page expose aliases and destructive operations expli
   assert.match(html, /SwaggerUIBundle/);
   assert.match(html, /\/api\/openapi\.json/);
 });
+
+test('every operation declares exactly one API area', () => {
+  const audit = buildApiContractAudit();
+  assert.deepEqual(audit.areas.map((area) => area.id), ['infrastructure', 'graph', 'meta']);
+  assert.equal(audit.operationCount, ORCHESTRATOR_API_OPERATIONS.length);
+  assert.equal(
+    Object.values(audit.byArea).reduce((sum, count) => sum + count, 0),
+    ORCHESTRATOR_API_OPERATIONS.length,
+  );
+  assert.ok(audit.byArea.infrastructure > 0);
+  assert.ok(audit.byArea.graph > 0);
+
+  const document = buildOpenApiDocument();
+  assert.deepEqual(document['x-tagGroups'].map((group) => group.name), audit.areas.map((area) => area.title));
+  assert.deepEqual(document['x-api-areas'].map((area) => area.id), ['infrastructure', 'graph', 'meta']);
+  for (const operation of ORCHESTRATOR_API_OPERATIONS) {
+    assert.ok(operation.area, `${operation.method} ${operation.path} has no area`);
+    assert.equal(
+      document.paths[operation.path][operation.method.toLowerCase()]['x-api-area'],
+      operation.area,
+    );
+    assert.equal(document.tags.find((tag) => tag.name === operation.tag)['x-api-area'], operation.area);
+  }
+});
+
+test('the published Pages spec matches the live contract', () => {
+  const published = JSON.parse(fs.readFileSync(path.resolve('docs', 'openapi.json'), 'utf8'));
+  const live = JSON.parse(JSON.stringify(buildOpenApiDocument()));
+  assert.deepEqual(published, live);
+});

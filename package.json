@@ -21,6 +21,7 @@
     "graph:orchestrator": "node ./dev/startOrchestrator.mjs",
     "graph:orchestrator:ensure": "node ./dev/ensureOrchestrator.mjs",
     "graph:orchestrator:check": "node ./dev/checkOrchestratorHealth.mjs",
+    "graph:openapi:export": "node ./dev/exportOrchestratorOpenApi.mjs",
     "graph:annotations:check": "node ./dev/checkAnnotationResolver.mjs",
     "graph:neo4j:start": "node ./dev/neo4j/startNeo4jServer.mjs",
     "graph:relay:redis": "node ./dev/redis/startRuntimeRelayToRedis.mjs",
