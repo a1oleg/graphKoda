@@ -261,6 +261,7 @@ type FlowNodeRow = {
   conditionRaw?: string;
   conditionStableId?: StableIdDescriptor;
   actionTextRaw?: string;
+  syntaxKind?: string;
   callTextRaw?: string;
   calleeStableId?: StableIdDescriptor;
   calleeName?: string;
@@ -5866,6 +5867,7 @@ class FunctionFlowGraphBuilder {
       operationIndex,
       operationFields,
       extra: {
+        ...(extra.synthetic ? {} : { syntaxKind: ts.SyntaxKind[node.kind] }),
         ...(renderParts ? {
           renderPartsJson: renderParts.json,
           renderCompositionSourceStableId: renderParts.sourceStableId,
@@ -11320,6 +11322,8 @@ class FunctionFlowGraphBuilder {
       sequenceOwnerStableId: iterationStableId,
       callbackParameterNames: stage.callback.parameters.map((parameter) => parameter.name.getText(this.sourceFile)),
       collectionCallbackStableId: getExtendedStableId(this.sourceFile, stage.callback),
+      instrumentationPhase: 'callback-enter',
+      instrumentationTargetStableId: getExtendedStableId(this.sourceFile, stage.callback),
       containerMethodKind: 'set',
       containerState: 'awaiting-assignment',
       renderPartsLayout: 'container-overlay',
@@ -12280,7 +12284,12 @@ class FunctionFlowGraphBuilder {
       'Iterate',
       'SubStep',
     ]);
-    header.primitiveKind = 'iterate';
+    const iteratePrimitive = executionPrimitive('iterate');
+    header.primitiveKind = iteratePrimitive.kind;
+    header.runtimeEventKind = iteratePrimitive.runtimeEventKind;
+    header.instrumentationStrategy = iteratePrimitive.instrumentationStrategy;
+    header.instrumentationPhase = 'before';
+    header.instrumentationTargetStableId = getExtendedStableId(this.sourceFile, stage.callExpression);
     header.executionScopeKind = 'collection-iterator';
     header.executionProtocolStableId = headerStableId;
     header.executionProtocolKind = protocolKind;
@@ -15937,6 +15946,7 @@ class FunctionFlowGraphBuilder {
             || 'storage'
           : undefined;
         const sourceCallStableId = getExtendedStableId(nestedCall.getSourceFile(), nestedCall);
+        const invokePrimitive = executionPrimitive('invoke');
         const nestedStableId = this.createProjectedExecutionNode(
           callExpression,
           callStableId,
@@ -15957,6 +15967,11 @@ class FunctionFlowGraphBuilder {
             ...nestedAsyncLabels,
           ],
           {
+            primitiveKind: invokePrimitive.kind,
+            runtimeEventKind: invokePrimitive.runtimeEventKind,
+            instrumentationStrategy: invokePrimitive.instrumentationStrategy,
+            instrumentationPhase: 'around',
+            instrumentationTargetStableId: getExtendedStableId(nestedCall.getSourceFile(), nestedCall),
             calleeStableId: nestedTarget?.stableId,
             implementationCallStableId: getExtendedStableId(nestedCall.getSourceFile(), nestedCall),
             implementationCalleeName: nestedName,
@@ -16555,9 +16570,18 @@ class FunctionFlowGraphBuilder {
       dataBranchOwnerStableId?: string;
     } = {},
   ) {
-    if (!options.suppressReceiver) {
-      this.materializeCallReceiver(callExpression, callStableId);
-    }
+    const receiverStableId = options.suppressReceiver
+      ? undefined
+      : this.materializeCallReceiver(callExpression, callStableId);
+    const ensureReceiverEdge = () => {
+      if (!receiverStableId) return;
+      if (this.edges.some(edge => edge.type === 'ON_RECEIVER' && edge.toId === receiverStableId)) return;
+      this.addEdge(undefined, callStableId, undefined, receiverStableId, 'ON_RECEIVER', {
+        label: 'receiver',
+        flowLayer: 'data',
+        semanticExpansion: 'receiver-method',
+      });
+    };
     const args = [...callExpression.arguments].map((argument, index) => ({ argument, index }));
     const mosaicArgs = this.callMosaicArguments(callExpression);
     const submethodArgs = args.filter(({ argument, index }) => (
@@ -16647,6 +16671,7 @@ class FunctionFlowGraphBuilder {
           this.enclosingCallbackStableId(callExpression),
         );
       }
+      ensureReceiverEdge();
       return {
         proxyStableId: callStableId,
         resultStableId,
@@ -16854,6 +16879,7 @@ class FunctionFlowGraphBuilder {
       );
     }
 
+    ensureReceiverEdge();
     return {
       proxyStableId,
       resultStableId,
@@ -19867,6 +19893,7 @@ function attachReferencedMethodOwners(
               extra: {
                 labels: ['Object'],
                 diaName: ownerName,
+                syntaxKind: ts.SyntaxKind[owner.kind],
                 actionTextRaw: owner.getText(owner.getSourceFile()),
                 renderPartsJson: JSON.stringify([{
                   stableId: ownerStableId,
@@ -19958,6 +19985,7 @@ function attachParameterOrigins(
           binding.parameter ? 'Parameter' : 'LocalBinding',
         ]),
         diaName: binding.name,
+        syntaxKind: ts.SyntaxKind[binding.declaration.kind],
         actionTextRaw: binding.declaration.getText(declarationSourceFile),
         valueName: binding.name,
         parameterName: binding.parameter ? binding.name : undefined,
@@ -20008,6 +20036,7 @@ function attachParameterOrigins(
           'ValueCreate',
         ]),
         diaName: fact.argumentText,
+        syntaxKind: ts.SyntaxKind[fact.argument.kind],
         actionTextRaw: fact.argumentText,
         canonicalStableId: fact.targetParameterTypeDeclarationStableId,
         sourceCallStableId: fact.callStableId,
@@ -20032,6 +20061,26 @@ function attachParameterOrigins(
     return originalNode;
   };
 
+  const containingStepStableId = (fact: ParameterOriginFact) => {
+    const sourceFile = fact.callExpression.getSourceFile();
+    const callDescriptor = getStableIdDescriptor(sourceFile, fact.callExpression);
+    if (callDescriptor.startLine === undefined || callDescriptor.startColumn === undefined
+      || callDescriptor.endLine === undefined || callDescriptor.endColumn === undefined) {
+      return undefined;
+    }
+    const callStart = (callDescriptor.startLine * 1_000_000) + callDescriptor.startColumn;
+    const callEnd = (callDescriptor.endLine * 1_000_000) + callDescriptor.endColumn;
+    const candidates = payload.nodes
+      .filter(node => node.labels.includes('Step')
+        && getStableIdKey(node.parentFnStableId) === fact.callerFnStableId)
+      .map(node => ({ node, range: stableIdSourceRange(getStableIdKey(node.stableId)) }))
+      .filter(({ range }) => range
+        && range.path === callDescriptor.repoRelativePath
+        && range.start <= callStart && range.end >= callEnd)
+      .sort((left, right) => (left.range!.end - left.range!.start) - (right.range!.end - right.range!.start));
+    return candidates[0] ? getStableIdKey(candidates[0].node.stableId) : undefined;
+  };
+
   const ensureParameterOriginCallSite = (fact: ParameterOriginFact) => {
     const stableId = fact.callStableId;
     const existing = nodeById.get(stableId);
@@ -20045,6 +20094,7 @@ function attachParameterOrigins(
       existing.sourceCallStableId ||= fact.callStableId;
       existing.parameterOriginTargetFnStableId ||= fact.targetFnStableId;
       existing.annotationKind ||= 'CallSite';
+      existing.parentStepStableId ||= containingStepStableId(fact);
       return existing;
     }
     const sourceFile = fact.callExpression.getSourceFile();
@@ -20063,9 +20113,11 @@ function attachParameterOrigins(
       extra: {
         labels: ['Call', 'CallSite', 'ExecutionOccurrence'],
         diaName: fact.callExpression.expression.getText(sourceFile),
+        syntaxKind: ts.SyntaxKind[fact.callExpression.kind],
         actionTextRaw: fact.callExpression.getText(sourceFile),
         sourceCallStableId: fact.callStableId,
         parameterOriginTargetFnStableId: fact.targetFnStableId,
+        parentStepStableId: containingStepStableId(fact),
         annotationKind: 'CallSite',
         flowLayer: 'control',
         renderPartsJson: JSON.stringify([{
@@ -21000,7 +21052,7 @@ const NODE_PROPERTY_MAP: Record<string, string> = {
   relativeAccessText: 'relative_access_text',
   operationCalleeText: 'operation_callee_text', operationDetailPresent: 'operation_detail_present',
   operationDetailSize: 'operation_detail_size', conditionRaw: 'condition_raw', conditionStableId: 'conditionStableId',
-  actionTextRaw: 'action_text_raw', callTextRaw: 'call_text_raw', calleeStableId: 'calleeStableId',
+  actionTextRaw: 'action_text_raw', syntaxKind: 'syntaxKind', callTextRaw: 'call_text_raw', calleeStableId: 'calleeStableId',
   calleeName: 'callee_name', joinKind: 'join_kind', mergeLabel: 'merge_label', incomingEdgeTypes: 'incoming_edge_types',
   flowJoinEntrySourceStableId: 'flowJoinEntrySourceStableId',
   flowJoinBackboneSourceStableId: 'flowJoinBackboneSourceStableId',

@@ -129,6 +129,7 @@ type FlowNodeRowSubset = {
   conditionRaw?: string;
   conditionStableId?: StableIdDescriptor;
   actionTextRaw?: string;
+  syntaxKind?: string;
   callTextRaw?: string;
   calleeStableId?: StableIdDescriptor;
   calleeName?: string;

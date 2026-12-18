@@ -11,7 +11,7 @@ export const EXTRACTOR_INTEGRITY_RULES = [
   {
     id: 'primitive-contract',
     title: 'Execution primitives carry their contract fields',
-    description: 'A non-junction Primitive must declare annotationKind, a primitiveKinda or executionOutcome, runtimeEventKind and instrumentationStrategy. Executable non-structural primitives must also declare phase and instrumentation target.',
+    description: 'A non-junction Primitive must declare annotationKind, primitive_kind or execution_outcome, runtime_event_kind and instrumentation_strategy. Executable non-structural primitives must also declare instrumentation_phase and instrumentation_target_stable_id.',
     severity: 'error',
     contract: 'COV-001',
     cypher: `
@@ -19,13 +19,13 @@ export const EXTRACTOR_INTEGRITY_RULES = [
       WHERE ${scope} AND NOT n:ExecutionJunction
       WITH n, [
         CASE WHEN n.annotationKind IS NULL OR n.annotationKind <> 'ExecutionPrimitive' THEN 'annotationKind' END,
-        CASE WHEN n.primitiveKind IS NULL AND n.executionOutcome IS NULL THEN 'primitiveKind/executionOutcome' END,
-        CASE WHEN n.runtimeEventKind IS NULL THEN 'runtimeEventKind' END,
-        CASE WHEN n.instrumentationStrategy IS NULL THEN 'instrumentationStrategy' END,
-        CASE WHEN n.primitiveKind IS NOT NULL AND n.instrumentationStrategy <> 'structural-only'
-          AND n.instrumentationPhase IS NULL THEN 'instrumentationPhase' END,
-        CASE WHEN n.primitiveKind IS NOT NULL AND n.instrumentationStrategy <> 'structural-only'
-          AND n.instrumentationTargetStableId IS NULL THEN 'instrumentationTargetStableId' END
+        CASE WHEN n.primitive_kind IS NULL AND n.execution_outcome IS NULL THEN 'primitive_kind/execution_outcome' END,
+        CASE WHEN n.runtime_event_kind IS NULL THEN 'runtime_event_kind' END,
+        CASE WHEN n.instrumentation_strategy IS NULL THEN 'instrumentation_strategy' END,
+        CASE WHEN n.primitive_kind IS NOT NULL AND n.instrumentation_strategy <> 'structural-only'
+          AND n.instrumentation_phase IS NULL THEN 'instrumentation_phase' END,
+        CASE WHEN n.primitive_kind IS NOT NULL AND n.instrumentation_strategy <> 'structural-only'
+          AND n.instrumentation_target_stable_id IS NULL THEN 'instrumentation_target_stable_id' END
       ] AS fields
       WITH n, [field IN fields WHERE field IS NOT NULL] AS missingFields
       WHERE size(missingFields) > 0
@@ -37,27 +37,34 @@ export const EXTRACTOR_INTEGRITY_RULES = [
   {
     id: 'assignment-flow-contract',
     title: 'Assignments have producer and matching write target',
-    description: 'An assign Primitive must have at least one incoming ASSIGNS_VALUE, exactly one WRITES_VALUE and exactly one TARGETS_VALUE whose target is the same semantic entity.',
+    description: 'An assign Primitive must carry a producer start, at least one producer end and a container target. It must either be a self-contained producer end or have a direct incoming producer relationship (ASSIGNS_VALUE, YIELDS_VALUE, TRUE or FALSE); an assignment may connect through its materialized call proxy rather than directly from the listed endpoint.',
     severity: 'error',
     contract: 'DATA-001',
     cypher: `
       MATCH (n:Primitive)
-      WHERE ${scope} AND n.primitiveKind = 'assign'
-      OPTIONAL MATCH ()-[incoming:ASSIGNS_VALUE]->(n)
-      WITH n, count(incoming) AS incomingCount
-      OPTIONAL MATCH (n)-[write:WRITES_VALUE]->(writeTarget)
-      WITH n, incomingCount, count(write) AS writeCount,
-        collect(DISTINCT writeTarget.stableId) AS writeTargets
-      OPTIONAL MATCH (n)-[target:TARGETS_VALUE]->(targetNode)
-      WITH n, incomingCount, writeCount, writeTargets,
-        count(target) AS targetCount,
-        collect(DISTINCT targetNode.stableId) AS targetTargets
-      WHERE incomingCount = 0 OR writeCount <> 1 OR targetCount <> 1
-        OR targetTargets <> writeTargets
+      WHERE ${scope} AND n.primitive_kind = 'assign'
+      OPTIONAL MATCH (producer)-[producerEdge]->(n)
+      WHERE type(producerEdge) IN ['ASSIGNS_VALUE', 'YIELDS_VALUE', 'TRUE', 'FALSE']
+      WITH n, count(DISTINCT producer) AS linkedProducers
+      WITH n, linkedProducers,
+        CASE WHEN n.producer_start_stable_id IS NULL OR n.producer_start_stable_id = ''
+          THEN 1 ELSE 0 END AS missingStart,
+        CASE WHEN size(coalesce(n.producer_end_stable_ids, [])) = 0
+          THEN 1 ELSE 0 END AS missingEnds,
+        CASE WHEN n.container_stable_id IS NULL OR n.container_stable_id = ''
+          THEN 1 ELSE 0 END AS missingContainer,
+        CASE WHEN n.stableId IN coalesce(n.producer_end_stable_ids, [])
+          THEN 1 ELSE 0 END AS selfContained
+      WHERE missingStart > 0 OR missingEnds > 0 OR missingContainer > 0
+        OR (selfContained = 0 AND linkedProducers = 0)
       RETURN n.stableId AS stableId,
-        'Assignment producer/write/target contract is violated.' AS message,
-        {incomingCount: incomingCount, writeCount: writeCount, writeTargets: writeTargets,
-          targetCount: targetCount, targetTargets: targetTargets} AS evidence
+        'Assignment lacks producer evidence or its container target.' AS message,
+        {linkedProducers: linkedProducers, selfContained: selfContained,
+          missingStart: missingStart, missingEnds: missingEnds,
+          missingContainer: missingContainer,
+          producerStart: n.producer_start_stable_id,
+          producerEnds: n.producer_end_stable_ids,
+          container: n.container_stable_id} AS evidence
     `,
   },
   {
@@ -316,6 +323,27 @@ export const EXTRACTOR_INTEGRITY_UNIMPLEMENTED = EXTRACTOR_INTEGRITY_OBLIGATIONS
   }));
 
 export function getExtractorIntegrityRules() {
+  const graphNodes = [
+    ...EXTRACTOR_INTEGRITY_UNIMPLEMENTED.map(rule => ({
+      id: rule.id,
+      type: 'Obligation',
+      level: rule.level,
+      requirement: rule.requirement,
+      status: rule.status,
+    })),
+    ...EXTRACTOR_INTEGRITY_RULES.map(rule => ({
+      id: rule.id,
+      type: 'Rule',
+      title: rule.title,
+      severity: rule.severity,
+      contract: rule.contract,
+    })),
+  ];
+  const graphEdges = EXTRACTOR_INTEGRITY_RULES.map(rule => ({
+    from: rule.id,
+    to: rule.contract,
+    type: 'CHECKS_OBLIGATION',
+  }));
   return {
     ok: true,
     source: EXTRACTOR_INTEGRITY_SOURCE,
@@ -331,6 +359,7 @@ export function getExtractorIntegrityRules() {
       contractsWithExecutableChecks: [...new Set(EXTRACTOR_INTEGRITY_RULES.map(rule => rule.contract))],
       unknown: EXTRACTOR_INTEGRITY_UNIMPLEMENTED,
     },
+    graph: { nodes: graphNodes, edges: graphEdges },
     request: {
       fnStableId: 'Optional function scope: nodes with parentFnStableId/stableId equal to this function.',
       ruleIds: 'Optional subset of executable rule ids.',

@@ -66,6 +66,24 @@ test('the initial alphabet literal is stored once per semantic role, without tra
   assert.equal(alphabet.operationValueText, undefined);
 });
 
+test('runtime occurrences retain the compiler syntaxKind', () => {
+  const merged = new Map();
+  for (const row of [...payload.nodes, ...payload.semanticEntities]) {
+    const previous = merged.get(row.stableId);
+    merged.set(row.stableId, {
+      labels: [...new Set([...(previous?.labels || []), ...row.labels])],
+      props: { ...(previous?.props || {}), ...row.props },
+    });
+  }
+  const runtime = [...merged.values()].filter(node => node.labels.includes('ExecutionOccurrence')
+    && typeof node.props.syntax === 'string' && node.props.syntax.trim());
+  assert.ok(runtime.length > 0, 'Fisher extraction must contain runtime occurrences with syntax text');
+  for (const node of runtime) {
+    assert.equal(typeof node.props.syntaxKind, 'string', `runtime occurrence lost syntaxKind: ${node.props.syntax}`);
+    assert.ok(node.props.syntaxKind.trim(), `runtime occurrence has empty syntaxKind: ${node.props.syntax}`);
+  }
+});
+
 test('thin mosaic materialization keeps the same canonical shape and moves rendering out of node props', () => {
   const graph = materializeMosaicVertices(structuredClone(payload));
   for (const kind of entityKinds) {
