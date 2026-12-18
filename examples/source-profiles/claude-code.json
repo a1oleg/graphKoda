@@ -1,6 +1,6 @@
 {
   "sourceRoot": "../claude-code",
-  "dataRoot": "../coldKode-data",
+  "dataRoot": "../graphKoda-data",
   "enableModelStub": true,
   "functionDiagrams": [
     {

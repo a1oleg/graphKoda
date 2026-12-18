@@ -25,7 +25,7 @@ The active source is configured in ignored `graphKoda.local.json`. As of
 `https://github.com/a1oleg/telegram-tt` from `https://github.com/Ajaxy/telegram-tt`.
 `origin` is the fork; `upstream` is the original. Its data directory is
 `C:\GitHub\graphKoda-data\telegram-tt`, separate from previous source caches.
-The tool checkout remains `C:\GitHub\coldKode`; open `coldKode.code-workspace`.
+The tool checkout remains `C:\GitHub\graphKoda`; open `graphKoda.code-workspace`.
 Switching sources does not clear or import Neo4j automatically.
 
 Function exporters require an explicit stable ID; there is no default onSubmit.
@@ -58,7 +58,7 @@ workspace. Fisher source, extraction, annotations and draw.io remain in graphKod
 - Previous source repository: `https://github.com/a1oleg/claude-code`.
 - The previous two GitHub repositories were private (verified through authenticated
   GitHub repository metadata on 2026-09-09). No repository rename is required.
-- Local tool checkout: `C:\GitHub\coldKode`.
+- Local tool checkout: `C:\GitHub\graphKoda`.
 - Previous source checkout, retained unchanged: `C:\GitHub\claude-code`.
 - Use these two checkouts for Claude Code analysis. Do not create `claude-code-source`, detach the
   existing source at STUB, or change its revision as part of this migration.
@@ -92,7 +92,7 @@ with clean, Git-versioned historical tool files. No third archive was created.
 Existing external dataRoot catalogs were not moved or reimported. Legacy runtime
 utilities retain their tool-local output paths in graphKoda.
 
-Open `coldKode.code-workspace` to keep the tool folder first for Graph Explorer.
+Open `graphKoda.code-workspace` to keep the tool folder first for Graph Explorer.
 Source navigation in the extension reads the same project configuration.
 The gateway status includes `projectRoots`, so the active checkout can be verified
 through `/api/status/gateway`. Extension 0.0.413 supports the separate source root.

@@ -4,7 +4,7 @@ import {createRequire} from 'node:module';
 import {DOMParser,XMLSerializer} from '@xmldom/xmldom';
 const require=createRequire(import.meta.url),ts=require('typescript');
 const {classify}=require('../graph/vscode-source-colors/classify.js');
-const file=process.argv[2],sourceFile='C:/GitHub/coldKode/examples/fisher-yates/src/shuffle.ts';
+const file=process.argv[2],sourceFile='C:/GitHub/graphKoda/examples/fisher-yates/src/shuffle.ts';
 const source=fs.readFileSync(sourceFile,'utf8').replaceAll('\r\n','\n');
 const palette=vm.runInNewContext('('+fs.readFileSync('graph/vscode-source-colors/extension.js','utf8').match(/const palette = (\{[^\n]+\});/)[1]+')');
 const colors=Array(source.length).fill('#D4D4D4'),scanner=ts.createScanner(ts.ScriptTarget.Latest,false,ts.LanguageVariant.Standard,source);

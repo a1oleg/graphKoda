@@ -37,8 +37,8 @@ try {
   for (const [rawId, rawProps] of oldNodes) {
     const id = String(rawId), props = JSON.parse(String(rawProps));
     if (nodes.has(id)) continue;
-    if (id.startsWith('../coldKode/node_modules/vite/')) {
-      const target = id.replace('../coldKode/', '');
+    if (id.startsWith('../graphKoda/node_modules/vite/')) {
+      const target = id.replace('../graphKoda/', '');
       assert.ok(nodes.has(target));
       assert.equal(nodes.get(target)!.props.syntax, props.syntax);
       assert.ok(program.getSourceFile(path.resolve(sourceRoot, nodes.get(target)!.props.repoRelativePath)),
