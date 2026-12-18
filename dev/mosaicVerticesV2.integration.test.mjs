@@ -111,7 +111,7 @@ function driverFor(fnId) {
 test('production loader traverses graph tiles and groups them without restoring JSON', async () => {
   for (const fn of payload.functions) {
     const loaded = await loadFunctionDiagramSubgraph(driverFor(fn.stableId), 'test', fn.stableId);
-    assert.ok(loaded.nodes.some(n => n.mosaicParts), fn.name);
+    assert.ok(loaded.nodes.some(n => n.mosaicParts), fn.props.name);
     for (const n of loaded.nodes.filter(n => n.props.mosaicContractVersion)) {
       assert.ok(n.mosaicParts, n.key);
       assert.equal(n.props.renderPartsJson, undefined);

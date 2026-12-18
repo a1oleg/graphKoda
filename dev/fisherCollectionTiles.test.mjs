@@ -15,12 +15,16 @@ test('collection backs extend outside the unchanged front tile bounds', () => {
 
 test('Fisher extraction splits index access and marks collection arguments and returns', () => {
   const payload = JSON.parse(fs.readFileSync(new URL('../tmp/fisher-yates/extracted.json', import.meta.url)));
-  const read = payload.nodes.find(n => n.label === 'indexed field value');
-  const parts = JSON.parse(read.renderPartsJson);
-  assert.deepEqual(parts.map(p => p.text), ['alphabet', '[', 'current', '.index', ']']);
-  assert.ok(parts[3].labels.includes('FieldAccess'));
-  const arg = payload.nodes.find(n => n.labels.includes('ArgumentOccurrence') && n.diaName === 'alphabet');
+  const partsOf = id => [payload.nodes.find(node => node.stableId === id),
+    ...payload.semanticEntities.filter(node => node.props.ownerStableId === id)]
+    .filter(Boolean)
+    .sort((left, right) => left.props.partOrder - right.props.partOrder);
+  const read = payload.nodes.find(n => n.props.label === 'indexed field value');
+  const parts = partsOf(read.stableId);
+  assert.deepEqual(parts.map(p => p.props.tile_text), ['alphabet', '[', 'current', '.index', ']']);
+  assert.ok(parts[3].props.tile_labels.includes('FieldAccess'));
+  const arg = payload.nodes.find(n => n.labels.includes('ArgumentOccurrence') && n.props.diaName === 'alphabet');
   assert.ok(arg.labels.includes('Collection'));
-  const returned = payload.nodes.find(n => n.labels.includes('Return') && n.actionTextRaw?.includes('return alphabet'));
-  assert.ok(JSON.parse(returned.renderPartsJson)[1].labels.includes('Collection'));
+  const returned = payload.nodes.find(n => n.labels.includes('Return') && n.props.action_text_raw?.includes('return alphabet'));
+  assert.ok(partsOf(returned.stableId)[1].props.tile_labels.includes('Collection'));
 });

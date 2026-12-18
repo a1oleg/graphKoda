@@ -95,6 +95,29 @@ node dev/neo4j/startNeo4jServer.mjs
 `http://127.0.0.1:7474`. Если сервер запускается отдельно, задайте
 `NEO4J_LAUNCH_MODE=external`.
 
+### Постоянная база Telegram web
+
+Для постоянной работы с дампом Telegram web используется отдельный Docker-сервис
+`graphkoda-telegram-neo4j` с named volume `graphkoda-telegram-neo4j-data`.
+Дамп загружается один раз при bootstrap; обычные up/down не удаляют volume.
+Образ закреплён как `neo4j:2026.10-enterprise`, потому что дамп использует
+block format более новый, чем Neo4j 5 community.
+
+```powershell
+# один раз: загрузить дамп в постоянный volume
+npm run graph:neo4j:telegram:bootstrap -- --dump "C:\Users\a1ole\OneDrive\neo4j-2026-10-04T11-37-29.dump"
+
+npm run graph:neo4j:telegram:up
+npm run graph:neo4j:telegram:status
+npm run graph:neo4j:telegram:down
+```
+
+`graph/.env` уже указывает `NEO4J_URI=neo4j://127.0.0.1:7687`; этот же профиль
+`local` использует Neo4j MCP из `.vscode/mcp.json`. Оркестратор, MCP и ручные
+запросы работают с одним постоянным графом. Для замены дампа:
+`npm run graph:neo4j:telegram:reload -- --dump "<path>"`. Для просмотра логов:
+`npm run graph:neo4j:telegram:logs`.
+
 ## Redis и runtime relay
 
 ```powershell

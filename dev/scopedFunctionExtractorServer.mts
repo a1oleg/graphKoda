@@ -12,6 +12,7 @@ import {
   payloadForTransport,
   type FunctionFlowExtractionContext,
 } from '../graph/static-extract/ts/fromASTtoPreGraphFlow.ts';
+import { assertCanonicalPayload } from '../graph/static-extract/ts/functionFlowGraph.canonicalModel.ts';
 import {
   createProgram,
   refreshSourceStateId,
@@ -158,7 +159,7 @@ const server = http.createServer(async (request, response) => {
     response.setHeader('X-Graph-Extractor-Reused-Program', String(reuse.reusedProgram));
     response.setHeader('X-Graph-Extractor-Reused-Context', String(reuse.reusedContext));
     verifyExtractionInputs(provenance);
-    jsonResponse(response, 200, payloadForTransport(payload, provenance));
+    jsonResponse(response, 200, assertCanonicalPayload(payloadForTransport(payload, provenance)));
   } catch (error) {
     jsonResponse(response, 500, {
       ok: false,

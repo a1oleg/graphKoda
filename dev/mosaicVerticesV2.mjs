@@ -43,7 +43,6 @@ export function materializeMosaicVertices(payload) {
         sourceStableId: part.sourceStableId,
         canonicalStableId: part.canonicalStableId,
         name: part.text, partKind: part.kind, partOrder: index,
-        stableId,
         parentFnStableId: owner.props.parentFnStableId,
         parentStepStableId: owner.props.parentStepStableId,
         tileFields: Object.keys(part).filter(key => part[key] !== undefined && !['stableId', 'graphStableId'].includes(key)),
@@ -90,7 +89,6 @@ export function materializeMosaicVertices(payload) {
     }
     delete owner.props.render_parts_json;
     delete owner.props.renderPartsJson;
-    delete owner.renderPartsJson;
   }
   payload.nodes = payload.nodes.filter(n => !obsolete.has(n.stableId));
   payload.edges = payload.edges.filter(e => !obsolete.has(e.fromId) && !obsolete.has(e.toId));
@@ -118,7 +116,7 @@ export function materializeMosaicVertices(payload) {
   const graphParts = [...payload.nodes, ...payload.semanticEntities].filter(n => n.props?.mosaicContractVersion);
   for (const edge of payload.edges) {
     edge.props ||= {};
-    if (edge.type === 'ASSIGNS_VALUE' && !edge.sourceRenderPartStableId
+    if (edge.type === 'ASSIGNS_VALUE'
       && !edge.props.sourceRenderPartStableId && !edge.props.source_render_part_stable_id) {
       const closing = graphParts.filter(n => n.props.ownerStableId === edge.fromId
         && n.props.tile_text === ')' && (n.props.tile_labels || []).some(label => ['Method', 'CallBoundary'].includes(label)))
@@ -131,7 +129,7 @@ export function materializeMosaicVertices(payload) {
     for (const [side, endpoint] of [['source', 'fromId'], ['target', 'toId']]) {
       const camel = `${side}RenderPartStableId`;
       const snake = `${side}_render_part_stable_id`;
-      const alias = edge.props[snake] || edge.props[camel] || edge[camel];
+      const alias = edge.props[snake] || edge.props[camel];
       if (!alias) continue;
       const candidates = aliases.get(alias) || [];
       const local = candidates.filter(p => p.owner === edge[endpoint]);
@@ -139,7 +137,6 @@ export function materializeMosaicVertices(payload) {
       if (resolved.length !== 1) throw new Error(`Unresolved mosaic endpoint ${edge.type} ${side}: ${alias} (${resolved.length})`);
       edge.props[`${side}LayoutOwnerStableId`] = edge[endpoint];
       edge[endpoint] = resolved[0].id;
-      delete edge[camel];
       delete edge.props[camel];
       delete edge.props[snake];
     }

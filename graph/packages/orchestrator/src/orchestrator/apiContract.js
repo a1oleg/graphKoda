@@ -73,13 +73,13 @@ const GROUPS = [
     '/api/actions/restart-orchestrator', '/api/actions/recover-neo4j',
     '/api/actions/repair-runtime-materialization', '/api/actions/cleanup-runtime-ingestion',
   ]],
-  ['Graph · Analysis', 'GET', ['/api/graph/ranking/plan', '/api/graph/ranking/preflight', '/api/graph/ranking/status']],
+  ['Graph · Analysis', 'GET', ['/api/graph/ranking/plan', '/api/graph/ranking/preflight', '/api/graph/ranking/status', '/api/graph/extractor-integrity/rules']],
   ['Graph · Analysis', 'GET', ['/api/graph/annotation-inventory/plan', '/api/graph/annotation-inventory/preflight', '/api/graph/annotation-inventory/status', '/api/graph/annotation-inventory/subjects']],
   ['Graph · Analysis', 'POST', ['/api/graph/annotation-inventory/run', '/api/graph/annotation-inventory/recover']],
   ['Graph · Analysis', 'GET', ['/api/graph/annotation-inventory/audit/plan', '/api/graph/annotation-inventory/audit/preflight', '/api/graph/annotation-inventory/audit/status', '/api/graph/annotation-inventory/audit/records']],
   ['Graph · Analysis', 'POST', ['/api/graph/annotation-inventory/audit/run']],
   ['Graph · Analysis', 'POST', ['/api/graph/ranking/run', '/api/graph/ranking/persist', '/api/graph/ranking/recover']],
-  ['Graph · Analysis', 'POST', ['/api/graph/external-affectors']],
+  ['Graph · Analysis', 'POST', ['/api/graph/external-affectors', '/api/graph/extractor-integrity/check']],
   ['Graph · Annotations', 'GET', [
     '/api/annotations/graphql/schema', '/api/graphql/schema',
     '/api/graph/annotation-profiles', '/api/graph/annotations', '/api/annotation-jobs/{jobId}',
@@ -115,6 +115,8 @@ const GROUPS = [
 ];
 
 const DETAILS = {
+  'GET /api/graph/extractor-integrity/rules': ['List abstract extractor integrity rules', 'Returns graph-only Cypher checks for extractor/model correctness and the step-integrity obligations that remain unknown. No diagram, renderer or layout input participates.'],
+  'POST /api/graph/extractor-integrity/check': ['Check extractor integrity in the graph', 'Runs read-only abstract Cypher checks over the materialized source graph: primitive contracts, assignment producer/write/target evidence, flow-block boundaries and parent references, receiver occurrences, method proxies, invalid self-edges, missing function owners, execution-owner gaps, syntax-kind metadata loss, provenance links/checkout drift and argument metadata. Optional fnStableId scopes the checks to one function; no diagram is required.'],
   'GET /api/graph/annotation-inventory/plan': ['Describe annotation inventory', 'Versioned candidate rules, evidence and limitations. Not a certified annotation generation queue.'],
   'GET /api/graph/annotation-inventory/preflight': ['Check inventory readiness', 'Checks the configured extraction snapshot, Python runtime and managed-operation conflicts.'],
   'GET /api/graph/annotation-inventory/status': ['Read inventory status', 'Persistent run state and summary; defaults to latest inventory, separately from ranking.'],
@@ -166,6 +168,7 @@ const DESTRUCTIVE = new Set([
 ]);
 
 const BODY_SCHEMA_BY_KEY = {
+  'POST /api/graph/extractor-integrity/check': 'ExtractorIntegrityCheckRequest',
   'POST /api/graph/annotation-inventory/audit/run': 'ReferenceAuditRequest',
   'POST /api/graph/ranking/persist': 'RankingRunRequest',
   'POST /api/actions/import-functions': 'ScopedFunctionImportRequest',
@@ -294,6 +297,13 @@ export function buildApiRouteCatalog(baseUrl = 'http://127.0.0.1:8791/') {
 }
 
 const schemas = {
+  ExtractorIntegrityCheckRequest: { type: 'object', additionalProperties: false,
+    properties: {
+      fnStableId: { type: 'string', description: 'Optional function stableId; limits nodes by parentFnStableId/stableId.' },
+      ruleIds: { type: 'array', items: { type: 'string' }, description: 'Optional subset of executable graph-only rule ids.' },
+      source: { type: 'string', default: 'semantic/functionFlowGraph', description: 'Source prefix for graph entities.' },
+      limit: { type: 'integer', minimum: 1, maximum: 500, default: 100, description: 'Maximum findings returned.' },
+    } },
   ReferenceAuditRequest: { type: 'object', additionalProperties: false,
     properties: {
       snapshot: { type: 'string', description: 'Existing extraction directory within configured checks.' },

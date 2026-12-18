@@ -1,4 +1,4 @@
-﻿import http from 'node:http';
+import http from 'node:http';
 
 import neo4j from 'neo4j-driver';
 import { getRankingPlan, getRankingPreflight, getRankingStatus, isRankingActive, startRanking, persistRanking, recoverRanking, withRankingExclusion } from './orchestrator/graphRanking.js';
@@ -108,6 +108,7 @@ import {
   validateAnnotationTextEncoding,
 } from './orchestrator/annotationResolver.js';
 import { annotationProfileContract } from './orchestrator/annotationProfiles.js';
+import { getExtractorIntegrityRules, runExtractorIntegrityCheck } from './orchestrator/extractorIntegrity.js';
 import {
   buildApiContractAudit,
   buildOpenApiDocument,
@@ -1568,6 +1569,10 @@ async function handleGet(requestUrl, response, context) {
     sendJson(response, 200, { ok: true, profiles: annotationProfileContract });
     return;
   }
+  if (pathname === '/api/graph/extractor-integrity/rules') {
+    sendJson(response, 200, getExtractorIntegrityRules());
+    return;
+  }
 
   if (pathname === '/api/status/ordinary-dev-server') {
     sendJson(response, 200, await getOrdinaryDevServerStatus());
@@ -1892,6 +1897,19 @@ async function handlePost(requestUrl, request, response, context) {
 
   if (pathname === '/api/graph/external-affectors') {
     sendJson(response, 200, await loadGraphExternalAffectors(context.driver, context.database, body));
+    return;
+  }
+
+  if (pathname === '/api/graph/extractor-integrity/check') {
+    const session = context.driver.session({
+      database: context.database,
+      defaultAccessMode: neo4j.session.READ,
+    });
+    try {
+      sendJson(response, 200, await runExtractorIntegrityCheck(body, { session }));
+    } finally {
+      await session.close();
+    }
     return;
   }
 

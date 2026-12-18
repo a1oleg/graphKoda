@@ -41,14 +41,16 @@ const location = node => {
 const graphNode = (node, label) => {
   const loc = location(node);
   return graph.nodes.find(n => (!label || n.labels.includes(label))
-    && Object.entries(loc).every(([key, value]) => n[key] === value) && !n.labels.includes('Step'));
+    && n.props.start_line === loc.startLine && n.props.start_column === loc.startColumn
+    && n.props.end_line === loc.endLine && n.props.end_column === loc.endColumn
+    && !n.labels.includes('Step'));
 };
 for (const fn of sourceFile.statements.filter(ts.isFunctionDeclaration)) {
-  const owner = graph.functions.find(f => f.name === fn.name.text);
+  const owner = graph.functions.find(f => f.props.name === fn.name.text);
   const add = (node, fact, instrumentationKind, role, extra = {}) => {
     if (!fact) throw new Error(`Missing extracted node: ${node.getText(sourceFile)}`);
     targets.push({ ...location(node), filePath, stableId: fact.stableId, ownerFnStableId: owner.stableId,
-      ownerStepStableId: fact.parentStepStableId || '', instrumentationKind, role, ...extra });
+      ownerStepStableId: fact.props.parentStepStableId || '', instrumentationKind, role, ...extra });
   };
   const keyword = fn.getChildren(sourceFile).find(n => n.kind === ts.SyntaxKind.FunctionKeyword);
   add(fn, owner, 'function-entry', 'function', { ...location(keyword), endLine: location(fn).endLine, endColumn: location(fn).endColumn, startsChain: true });
@@ -122,7 +124,7 @@ try {
 await reporter.flushPendingNodePassEvents();
 assert.deepEqual([...alphabet].sort(), [...initialAlphabet].sort());
 const sessionId = process.env.GRAPH_RUNTIME_SESSION_ID;
-const root = graph.functions.find(f => f.name === 'shuffle').stableId;
+const root = graph.functions.find(f => f.props.name === 'shuffle').stableId;
 const forStatement = rootFunction.body.statements.find(ts.isForStatement);
 const swapStatement = forStatement.statement.statements.find(n => ts.isExpressionStatement(n)
   && ts.isCallExpression(n.expression) && n.expression.expression.getText(sourceFile) === 'swap');

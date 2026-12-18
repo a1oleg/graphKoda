@@ -731,7 +731,7 @@ const PROFILES = {
             stableId: source.stableId,
             labels: labels(source),
             name: coalesce(source.value_name, source.diaName, source.label),
-            syntax: coalesce(source.value_operation_syntax, source.action_text_raw, source.operation_subject_text)
+            syntax: coalesce(source.action_text_raw, source.operation_subject_text)
           } END,
           iterator: CASE WHEN iterator IS NULL THEN null ELSE {
             stableId: iterator.stableId,
@@ -1036,7 +1036,7 @@ const PROFILES = {
         ORDER BY event.operation_index
         WITH binding, literalDomains, stateCreation, collect(DISTINCT CASE WHEN event IS NULL THEN null ELSE {
           relation: type(access), eventStableId: event.stableId, eventLabels: labels(event),
-          operationIndex: event.operation_index, syntax: event.value_operation_syntax, stepStableId: step.stableId,
+          operationIndex: event.operation_index, syntax: coalesce(event.value_operation_syntax, event.action_text_raw), stepStableId: step.stableId,
           origins: [origin IN origins WHERE origin IS NOT NULL]
         } END) AS history
         RETURN binding.stableId AS stableId, {
@@ -1140,7 +1140,7 @@ const PROFILES = {
           eventStableId: event.stableId,
           eventLabels: labels(event),
           operationIndex: event.operation_index,
-          syntax: event.value_operation_syntax,
+          syntax: coalesce(event.value_operation_syntax, event.action_text_raw),
           stepStableId: step.stableId,
           origins: [origin IN origins WHERE origin IS NOT NULL]
         } END) AS history

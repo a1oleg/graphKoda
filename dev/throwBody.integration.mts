@@ -24,11 +24,11 @@ fs.mkdirSync(output, { recursive: true });
 for (const [index, id] of ids.entries()) {
   const payload = payloadForTransport(extractFunctionFlowGraphs(program, id, context, { includeParameterOrigins: false }));
   const nodes = new Map(payload.nodes.map(n => [n.stableId, n]));
-  const owned = payload.nodes.filter(n => n.parentFnStableId === id);
+  const owned = payload.nodes.filter(n => n.props.parentFnStableId === id);
   const throws = owned.filter(n => n.labels.includes('Throw'));
   if (!id.includes('forceReflow')) assert.equal(throws.length, 1, id);
   for (const step of owned.filter(n => n.labels.includes('Step'))) {
-    assert.ok(!step.syntaxEntryStableId || nodes.has(step.syntaxEntryStableId), `Missing step target: ${step.stableId}`);
+    assert.ok(!step.props.syntaxEntryStableId || nodes.has(step.props.syntaxEntryStableId as string), `Missing step target: ${step.stableId}`);
   }
   const start = owned.find(n => n.labels.includes('FunctionStart'));
   assert.ok(start, id);

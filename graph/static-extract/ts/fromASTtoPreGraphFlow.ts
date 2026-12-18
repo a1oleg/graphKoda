@@ -1,4 +1,4 @@
-﻿import fs from 'node:fs';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -63,9 +63,13 @@ import {
 import { buildAccessorIndex, type AccessorIndex, type AccessorRole } from './functionFlowGraph.accessors.js';
 import {
   FunctionFlowDuckdbStage,
+} from './functionFlowDuckdbStage.js';
+import {
+  canonicalEntity,
+  canonicalRelationship,
   type CanonicalEntity,
   type CanonicalRelationship,
-} from './functionFlowDuckdbStage.js';
+} from './functionFlowGraph.canonicalModel.js';
 import { selectFiniteLiteralDomainContext } from './functionFlowGraph.literalDomainIndex.js';
 import {
   collectFiniteLiteralDomainGraph,
@@ -20523,35 +20527,24 @@ function compactNodeForTransport(row: FlowNodeRow): FlowNodeTransportRow {
   };
 }
 
-function withCanonicalTransportProps<TRow extends ArtifactTransportRow>(
-  kind: ArtifactKind,
-  row: TRow,
-): TRow & { props: Record<string, unknown> } {
-  const canonical = toCanonicalArtifact(kind, row);
-  return {
-    ...row,
-    props: canonical.props,
-  };
-}
-
 export function payloadForTransport(payload: GraphExtractedPayload, provenance = captureExtractionProvenance()) {
   const result = {
     ...payload,
     provenance,
-    functions: payload.functions.map((row) => withCanonicalTransportProps(
+    functions: payload.functions.map((row) => toCanonicalArtifact(
       'function',
       compactFunctionForTransport(row),
     )),
-    nodes: payload.nodes.map((row) => withCanonicalTransportProps(
+    nodes: payload.nodes.map((row) => toCanonicalArtifact(
       'node',
       compactNodeForTransport(row),
     )),
-    edges: payload.edges.map((row) => withCanonicalTransportProps('edge', row)),
-    resources: (payload.resources || []).map((row) => withCanonicalTransportProps('resource', row)),
-    resourceEdges: (payload.resourceEdges || []).map((row) => withCanonicalTransportProps('resourceEdge', row)),
-    resourceLinks: (payload.resourceLinks || []).map((row) => withCanonicalTransportProps('resourceLink', row)),
-    semanticEntities: (payload.semanticEntities || []).map((row) => withCanonicalTransportProps('semanticEntity', row)),
-    semanticRelationships: (payload.semanticRelationships || []).map((row) => withCanonicalTransportProps('semanticRelationship', row)),
+    edges: payload.edges.map((row) => toCanonicalArtifact('edge', row)),
+    resources: (payload.resources || []).map((row) => toCanonicalArtifact('resource', row)),
+    resourceEdges: (payload.resourceEdges || []).map((row) => toCanonicalArtifact('resourceEdge', row)),
+    resourceLinks: (payload.resourceLinks || []).map((row) => toCanonicalArtifact('resourceLink', row)),
+    semanticEntities: (payload.semanticEntities || []).map((row) => toCanonicalArtifact('semanticEntity', row)),
+    semanticRelationships: (payload.semanticRelationships || []).map((row) => toCanonicalArtifact('semanticRelationship', row)),
   };
   for(const key of ['functions','nodes','edges','resources','resourceEdges','resourceLinks','semanticEntities','semanticRelationships'] as const)
     for(const row of result[key])row.props.provenance_id=provenance.id;
@@ -20564,7 +20557,7 @@ function writePayloadToFile(outputPath: string, payload: GraphExtractedPayload, 
   try {
     fs.writeSync(fileDescriptor, `{"provenance":${JSON.stringify(provenance)},"functions":[`);
 
-    payload.functions.map((row) => withCanonicalTransportProps(
+    payload.functions.map((row) => toCanonicalArtifact(
       'function',
       compactFunctionForTransport(row),
     )).forEach((row, index) => {
@@ -20577,7 +20570,7 @@ function writePayloadToFile(outputPath: string, payload: GraphExtractedPayload, 
 
     fs.writeSync(fileDescriptor, '],"nodes":[');
 
-    payload.nodes.map((row) => withCanonicalTransportProps(
+    payload.nodes.map((row) => toCanonicalArtifact(
       'node',
       compactNodeForTransport(row),
     )).forEach((row, index) => {
@@ -20590,7 +20583,7 @@ function writePayloadToFile(outputPath: string, payload: GraphExtractedPayload, 
 
     fs.writeSync(fileDescriptor, '],"edges":[');
 
-    payload.edges.map((row) => withCanonicalTransportProps('edge', row)).forEach((row, index) => {
+    payload.edges.map((row) => toCanonicalArtifact('edge', row)).forEach((row, index) => {
       if (index) {
         fs.writeSync(fileDescriptor, ',');
       }
@@ -20599,31 +20592,31 @@ function writePayloadToFile(outputPath: string, payload: GraphExtractedPayload, 
     });
 
     fs.writeSync(fileDescriptor, '],"resources":[');
-    (payload.resources || []).map((row) => withCanonicalTransportProps('resource', row)).forEach((row, index) => {
+    (payload.resources || []).map((row) => toCanonicalArtifact('resource', row)).forEach((row, index) => {
       if (index) fs.writeSync(fileDescriptor, ',');
       fs.writeSync(fileDescriptor, JSON.stringify({...row, props:{...row.props, provenance_id:provenance.id}}));
     });
 
     fs.writeSync(fileDescriptor, '],"resourceEdges":[');
-    (payload.resourceEdges || []).map((row) => withCanonicalTransportProps('resourceEdge', row)).forEach((row, index) => {
+    (payload.resourceEdges || []).map((row) => toCanonicalArtifact('resourceEdge', row)).forEach((row, index) => {
       if (index) fs.writeSync(fileDescriptor, ',');
       fs.writeSync(fileDescriptor, JSON.stringify({...row, props:{...row.props, provenance_id:provenance.id}}));
     });
 
     fs.writeSync(fileDescriptor, '],"resourceLinks":[');
-    (payload.resourceLinks || []).map((row) => withCanonicalTransportProps('resourceLink', row)).forEach((row, index) => {
+    (payload.resourceLinks || []).map((row) => toCanonicalArtifact('resourceLink', row)).forEach((row, index) => {
       if (index) fs.writeSync(fileDescriptor, ',');
       fs.writeSync(fileDescriptor, JSON.stringify({...row, props:{...row.props, provenance_id:provenance.id}}));
     });
 
     fs.writeSync(fileDescriptor, '],"semanticEntities":[');
-    (payload.semanticEntities || []).map((row) => withCanonicalTransportProps('semanticEntity', row)).forEach((row, index) => {
+    (payload.semanticEntities || []).map((row) => toCanonicalArtifact('semanticEntity', row)).forEach((row, index) => {
       if (index) fs.writeSync(fileDescriptor, ',');
       fs.writeSync(fileDescriptor, JSON.stringify({...row, props:{...row.props, provenance_id:provenance.id}}));
     });
 
     fs.writeSync(fileDescriptor, '],"semanticRelationships":[');
-    (payload.semanticRelationships || []).map((row) => withCanonicalTransportProps('semanticRelationship', row)).forEach((row, index) => {
+    (payload.semanticRelationships || []).map((row) => toCanonicalArtifact('semanticRelationship', row)).forEach((row, index) => {
       if (index) fs.writeSync(fileDescriptor, ',');
       fs.writeSync(fileDescriptor, JSON.stringify({...row, props:{...row.props, provenance_id:provenance.id}}));
     });
@@ -20634,8 +20627,8 @@ function writePayloadToFile(outputPath: string, payload: GraphExtractedPayload, 
   }
 }
 
-type ArtifactKind = 'function' | 'node' | 'edge' | 'resource' | 'resourceEdge' | 'resourceLink' | 'semanticEntity' | 'semanticRelationship';
-type ArtifactTransportRow = FlowFunctionTransportRow | FlowNodeTransportRow | FlowEdgeRow | StorageNode | StorageEdge | StorageLink | CanonicalEntity | CanonicalRelationship;
+export type ArtifactKind = 'function' | 'node' | 'edge' | 'resource' | 'resourceEdge' | 'resourceLink' | 'semanticEntity' | 'semanticRelationship';
+export type ArtifactTransportRow = FlowFunctionTransportRow | FlowNodeTransportRow | FlowEdgeRow | StorageNode | StorageEdge | StorageLink | CanonicalEntity | CanonicalRelationship;
 type ArtifactSink = (kind: ArtifactKind, row: ArtifactTransportRow) => void;
 
 type ArtifactWriter = {
@@ -21027,7 +21020,7 @@ const NODE_PROPERTY_MAP: Record<string, string> = {
   virtualViewKind: 'virtual_view_kind', variableDeclarationKind: 'variable_declaration_kind',
   valueSlotStableId: 'value_slot_stableId', valueSlotStableIds: 'value_slot_stableIds', valueName: 'value_name',
   valueNames: 'value_names', valueScope: 'value_scope', valueScopes: 'value_scopes', valueAction: 'value_action',
-  valueActions: 'value_actions', valueOperationSyntax: 'value_operation_syntax',
+  valueActions: 'value_actions',
   foldStepOwnerStableId: 'foldStepOwnerStableId', parentStepStableId: 'parentStepStableId',
   flowStepKind: 'flowStepKind', flowStepOrder: 'flowStepOrder',
   syntaxEntryStableId: 'syntaxEntryStableId',
@@ -21214,7 +21207,9 @@ function mapGraphProperties(row: Record<string, unknown>, mapping: ReadonlyArray
   return props;
 }
 
-function toCanonicalArtifact(kind: ArtifactKind, value: ArtifactTransportRow): CanonicalEntity | CanonicalRelationship {
+// The only source-row -> canonical-model projection. Thin JSON and the full
+// DuckDB writer both call it; consumers never rebuild a second node shape.
+export function toCanonicalArtifact(kind: ArtifactKind, value: ArtifactTransportRow): CanonicalEntity | CanonicalRelationship {
   const row = value as unknown as Record<string, unknown>;
   if (kind === 'semanticEntity') {
     const stableId = requireTransportId(row, 'stableId', kind);
@@ -21222,7 +21217,7 @@ function toCanonicalArtifact(kind: ArtifactKind, value: ArtifactTransportRow): C
     const props = row.props && typeof row.props === 'object' && !Array.isArray(row.props)
       ? { source: GRAPH_SOURCE, ...(row.props as Record<string, unknown>) }
       : { source: GRAPH_SOURCE };
-    return { stableId, labels, props };
+    return canonicalEntity({ stableId, labels, props });
   }
   if (kind === 'semanticRelationship') {
     const fromId = requireTransportId(row, 'fromId', kind);
@@ -21231,13 +21226,13 @@ function toCanonicalArtifact(kind: ArtifactKind, value: ArtifactTransportRow): C
     const props = row.props && typeof row.props === 'object' && !Array.isArray(row.props)
       ? { source: GRAPH_SOURCE, ...(row.props as Record<string, unknown>) }
       : { source: GRAPH_SOURCE };
-    return { fromId, toId, type, props };
+    return canonicalRelationship({ fromId, toId, type, props });
   }
   if (kind === 'function') {
     const stableId = requireTransportId(row, 'stableId', kind);
     const labels = validateGraphNames(row.labels, kind);
     if (labels[0] !== 'Fn') throw new Error(`function.labels[0] must be Fn for ${stableId}.`);
-    return {
+    return canonicalEntity({
       stableId,
       labels,
       props: {
@@ -21256,7 +21251,7 @@ function toCanonicalArtifact(kind: ArtifactKind, value: ArtifactTransportRow): C
         flow_layer: 'control',
         source: GRAPH_SOURCE,
       },
-    };
+    });
   }
   if (kind === 'node' || kind === 'resource') {
     const stableId = requireTransportId(row, 'stableId', kind);
@@ -21268,11 +21263,7 @@ function toCanonicalArtifact(kind: ArtifactKind, value: ArtifactTransportRow): C
     const props = mapGraphProperties(row, kind === 'node' ? NODE_PROPERTY_ENTRIES : RESOURCE_PROPERTY_ENTRIES);
     if (!props.flow_layer) throw new Error(`${kind}.flowLayer must be assigned by extraction.`);
     if (kind === 'resource' && !props.data_flow_role) props.data_flow_role = 'storage';
-    return {
-      stableId,
-      labels,
-      props,
-    };
+    return canonicalEntity({ stableId, labels, props });
   }
 
   let fromId: string;
@@ -21305,7 +21296,7 @@ function toCanonicalArtifact(kind: ArtifactKind, value: ArtifactTransportRow): C
     if (row.ownership !== undefined && row.ownership !== null) props.ownership = row.ownership;
     if (!props.flow_layer) throw new Error(`${kind}.flowLayer must be assigned by the TS extractor.`);
   }
-  return { fromId, toId, type, props };
+  return canonicalRelationship({ fromId, toId, type, props });
 }
 
 async function writeFunctionFlowArtifactsDuckdb(

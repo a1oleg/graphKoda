@@ -11,8 +11,8 @@ for (const [fn, step] of [
 ]) {
   const payload = payloadForTransport(extractFunctionFlowGraphs(program, fn, context, { includeParameterOrigins: false }));
   const merged = payload.nodes.find(node => node.stableId === step);
-  assert.ok(merged?.combinedStepFlowBlock, `Missing merged step: ${step}`);
-  assert.equal(merged.parentFnStableId, fn);
+  assert.ok(merged?.props.combinedStepFlowBlock, `Missing merged step: ${step}`);
+  assert.equal(merged.props.parentFnStableId, fn);
   assert.ok(payload.edges.some(edge => edge.type === 'HAS_FLOW_BLOCK' && edge.toId === step));
   const nested = payload.edges.filter(edge => edge.type === 'NESTED_IN');
   assert.ok(nested.length > 0, `Lost all containment: ${fn}`);
@@ -51,11 +51,11 @@ for (const fn of [
         parents.add(edge.toId);
         const parent = nodes.get(edge.toId);
         assert.ok(parent, `Missing owner ${edge.toId}`);
-        assert.equal(parent.parentFnStableId, block.parentFnStableId);
-        assert.equal(parent.parentLocalFunctionStableId, block.parentLocalFunctionStableId);
+        assert.equal(parent.props.parentFnStableId, block.props.parentFnStableId);
+        assert.equal(parent.props.parentLocalFunctionStableId, block.props.parentLocalFunctionStableId);
       }
       assert.equal(parents.size, 1, `Conflicting merged owners: ${block.stableId}`);
-      assert.ok(parents.has(block.parentFlowBlockStableId!), `Property/edge disagreement: ${block.stableId}`);
+      assert.ok(parents.has(block.props.parentFlowBlockStableId as string), `Property/edge disagreement: ${block.stableId}`);
       owners.set(block.stableId, parents);
     }
   }

@@ -2623,6 +2623,59 @@
         }
       }
     },
+    "/api/graph/extractor-integrity/rules": {
+      "get": {
+        "tags": [
+          "Graph · Analysis"
+        ],
+        "x-api-area": "graph",
+        "operationId": "get_api_graph_extractor_integrity_rules",
+        "summary": "List abstract extractor integrity rules",
+        "description": "Returns graph-only Cypher checks for extractor/model correctness and the step-integrity obligations that remain unknown. No diagram, renderer or layout input participates.",
+        "responses": {
+          "200": {
+            "description": "Successful orchestrator response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route or graph entity not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Operation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/graph/annotation-inventory/plan": {
       "get": {
         "tags": [
@@ -3660,6 +3713,69 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/GenericObject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful orchestrator response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route or graph entity not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Operation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/graph/extractor-integrity/check": {
+      "post": {
+        "tags": [
+          "Graph · Analysis"
+        ],
+        "x-api-area": "graph",
+        "operationId": "post_api_graph_extractor_integrity_check",
+        "summary": "Check extractor integrity in the graph",
+        "description": "Runs read-only abstract Cypher checks over the materialized source graph: primitive contracts, assignment producer/write/target evidence, flow-block boundaries and parent references, receiver occurrences, method proxies, invalid self-edges, missing function owners, execution-owner gaps, syntax-kind metadata loss, provenance links/checkout drift and argument metadata. Optional fnStableId scopes the checks to one function; no diagram is required.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtractorIntegrityCheckRequest"
               }
             }
           }
@@ -6652,6 +6768,35 @@
   },
   "components": {
     "schemas": {
+      "ExtractorIntegrityCheckRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "fnStableId": {
+            "type": "string",
+            "description": "Optional function stableId; limits nodes by parentFnStableId/stableId."
+          },
+          "ruleIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional subset of executable graph-only rule ids."
+          },
+          "source": {
+            "type": "string",
+            "default": "semantic/functionFlowGraph",
+            "description": "Source prefix for graph entities."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "default": 100,
+            "description": "Maximum findings returned."
+          }
+        }
+      },
       "ReferenceAuditRequest": {
         "type": "object",
         "additionalProperties": false,

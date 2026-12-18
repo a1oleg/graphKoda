@@ -7,19 +7,9 @@ import {
   DuckDBConnection,
   DuckDBInstance,
 } from '@duckdb/node-api';
+import type { CanonicalEntity, CanonicalRelationship } from './functionFlowGraph.canonicalModel.js';
 
-export type CanonicalEntity = {
-  stableId: string;
-  labels: string[];
-  props: Record<string, unknown>;
-};
-
-export type CanonicalRelationship = {
-  fromId: string;
-  toId: string;
-  type: string;
-  props: Record<string, unknown>;
-};
+export type { CanonicalEntity, CanonicalRelationship } from './functionFlowGraph.canonicalModel.js';
 
 export type StageCounts = {
   rawEntities: number;
