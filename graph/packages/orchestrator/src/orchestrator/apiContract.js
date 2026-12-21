@@ -56,9 +56,10 @@ const GROUPS = [
     '/api/status/infra-readiness', '/api/status/repro-monitor',
     '/api/status/process-diagnostics', '/api/status/processes',
   ]],
-  ['Infrastructure · Ingestion', 'GET', ['/api/extract/plan', '/api/extract/preflight', '/api/extract/status']],
+  ['Infrastructure · Ingestion', 'GET', ['/api/extract/plan', '/api/extract/preflight', '/api/extract/status', '/api/extract/stage/status']],
   ['Infrastructure · Ingestion', 'POST', [
-    '/api/actions/run-extract', '/api/actions/import-functions', '/api/actions/stop-extract',
+    '/api/actions/run-extract', '/api/actions/run-extract-stage', '/api/actions/finalize-extract-stage',
+    '/api/actions/import-functions', '/api/actions/stop-extract',
     '/api/actions/reset-graph-database',
   ]],
   ['Infrastructure · Services', 'POST', [
@@ -146,8 +147,12 @@ const DETAILS = {
   'GET /api/status/process-diagnostics': ['Inspect managed processes', 'Aggregates process ownership, ports, readiness and bounded log tails.'],
   'GET /api/status/processes': ['Inspect managed processes (legacy alias)', 'Deprecated compatibility alias for /api/status/process-diagnostics.'],
   'GET /api/extract/preflight': ['Check extraction readiness', 'Validates tooling and Neo4j without starting an extraction.'],
+  'GET /api/extract/stage/status': ['Inspect staged extraction and finalization', 'Returns configured staging and Parquet paths, file existence and sizes, the last extraction provenance id, the last staged-operation run and whether the stage is ready to finalize. The default full import now runs extraction in a child process, exits it, and finalizes DuckDB in a fresh process. Measurements (dev/rustExtractorPilot.md): on the 2026-12-19 Telegram corpus (2,694,660 raw entities, 5,200,650 raw relationships) extraction took 841.99 s, handoff 13.927 s and fresh finalization 81.57 s; total stageSeconds was 937.899 s. Finalization inside the extraction Node process took 596.3 s. The resulting 1,807,907 nodes and 5,041,450 relationships matched the baseline exactly. Absolute timings vary with host load.'],
   'POST /api/actions/import-functions': ['Import selected functions', 'Runs append-only scoped extraction for explicit function stable IDs.'],
-  'POST /api/actions/run-extract': ['Start graph extraction', 'Starts the managed extractor. Full imports always persist stage timings and a comparison with the previous compatible successful import; retrieve the completed report through GET /api/extract/status.'],
+  'POST /api/actions/run-extract': ['Start graph extraction', 'Starts the managed full importer, including Neo4j load. Full imports now isolate DuckDB finalization in a fresh process: the extraction child exits before the lightweight parent finalizes the stage. On the 2026-12-19 Telegram run this gave stageSeconds=937.899 s (extraction 841.99 s + handoff 13.927 s + fresh finalization ~81.57 s) versus 596.3 s for in-process finalization alone; catalogs matched with 1,807,907 nodes and 5,041,450 relationships. Full imports persist stage timings and a comparison with the previous compatible successful import; retrieve the completed report through GET /api/extract/status. Measurements: dev/rustExtractorPilot.md.'],
+  'POST /api/actions/run-extract-stage': ['Extract into the DuckDB staging database', 'Starts full TypeScript extraction with --stage-only. Writes raw_entities/raw_relationships and extraction provenance, then exits without canonicalization, Parquet export or Neo4j writes. Use POST /api/actions/finalize-extract-stage to finish in a fresh process. Measurements (dev/rustExtractorPilot.md): on the 2026-12-19 Telegram corpus (2,694,660 raw entities, 5,200,650 raw relationships), extraction took 841.99 s, handoff 13.927 s under an 8192 MiB Node heap. The Node heap must be about 8 GiB; 4 GiB failed with JavaScript heap out of memory at ~147.5 s.'],
+  'POST /api/actions/finalize-extract-stage': ['Finalize a staged extraction in a fresh process', 'Starts --finalize-only over the existing DuckDB staging database and writes canonical Parquet. confirmedProvenanceId may be omitted when the last staged extraction wrote its provenance sidecar. Measurements (dev/rustExtractorPilot.md): on the 2026-12-19 Telegram stage, fresh finalization took 81.57 s and 95.494 s including handoff, versus 596.3 s for finalization in the extraction Node process. The resulting 1,807,907 nodes and 5,041,450 relationships matched the baseline exactly (EXCEPT ALL = 0 in both directions). Defaults give DuckDB up to 10 GB and 12 threads computed from host RAM/CPU; override with GRAPH_EXTRACT_DUCKDB_MEMORY_LIMIT and GRAPH_EXTRACT_DUCKDB_THREADS.'],
+  'POST /api/actions/stop-extract': ['Stop the active extraction operation', 'Stops the managed full import, staged extraction, or stage finalization process tree and refreshes status.'],
   'GET /api/extract/status': ['Inspect extraction and performance', 'Returns active/last run state and the latest persisted performance report, including stage deltas, graph volume changes and observed slowdowns. Performance history survives orchestrator restart.'],
   'POST /api/graph/annotations/resolve': ['Resolve an annotation DAG', 'Builds typed bottom-up annotation context without requiring generation in the request.'],
   'POST /api/annotation-jobs': ['Start an annotation job', 'Creates or reuses a persistent bottom-up annotation workflow.'],
@@ -172,6 +177,8 @@ const BODY_SCHEMA_BY_KEY = {
   'POST /api/graph/annotation-inventory/audit/run': 'ReferenceAuditRequest',
   'POST /api/graph/ranking/persist': 'RankingRunRequest',
   'POST /api/actions/import-functions': 'ScopedFunctionImportRequest',
+  'POST /api/actions/run-extract-stage': 'ExtractStageRequest',
+  'POST /api/actions/finalize-extract-stage': 'FinalizeExtractStageRequest',
   'POST /api/actions/reset-graph-database': 'GraphResetRequest',
   'POST /api/graph/annotations/resolve': 'AnnotationResolveRequest',
   'POST /api/graph/annotations/workflow/start': 'AnnotationWorkflowRequest',
@@ -210,6 +217,7 @@ const QUERY_PARAMETERS = {
   '/api/status/process-diagnostics': [['tailLines', 'integer', false, 'Number of recent log lines, from 1 to 100.']],
   '/api/status/processes': [['tailLines', 'integer', false, 'Number of recent log lines, from 1 to 100.']],
   '/api/extract/status': [['tailLog', 'boolean', false, 'Include the current extraction log tail.']],
+  '/api/extract/stage/status': [['tailLog', 'boolean', false, 'Include the current staged extraction/finalization log tail.']],
   '/api/extract/preflight': [['mode', 'string', false, 'Extraction mode; currently func.']],
   '/api/graph/annotations': [
     ['stableId', 'string', false, 'Filter annotations by graph stableId.'],
@@ -326,6 +334,18 @@ const schemas = {
       preserveAnnotations: { type: 'boolean', default: true },
     }, anyOf: [{ required: ['fnStableId'] }, { required: ['fnStableIds'] }], additionalProperties: false,
   },
+  ExtractStageRequest: {
+    type: 'object', additionalProperties: false,
+    properties: {
+      metadataOnly: { type: 'boolean', default: false, description: 'Write metadata-level raw artifacts only; skip function bodies and semantic reference extraction.' },
+    },
+  },
+  FinalizeExtractStageRequest: {
+    type: 'object', additionalProperties: false,
+    properties: {
+      confirmedProvenanceId: { type: 'string', description: 'Provenance id from GET /api/extract/stage/status; may be omitted when the staged extraction sidecar exists.' },
+    },
+  },
   GraphResetRequest: {
     type: 'object', required: ['confirm'], properties: { confirm: { const: 'RESET_GRAPH' } }, additionalProperties: false,
   },
@@ -384,6 +404,9 @@ function openApiOperation(operation) {
       ...(['/api/graph/ranking/', '/api/graph/annotation-inventory/'].some(prefix => operation.path.startsWith(prefix)) ? {
         202: { description: 'Asynchronous job accepted; poll status with returned runId.' },
         409: { description: 'Operation conflict or prerequisites not satisfied.' },
+      } : {}),
+      ...(['/api/actions/run-extract-stage', '/api/actions/finalize-extract-stage'].includes(operation.path) ? {
+        409: { description: 'Another extraction/finalization operation is active.' },
       } : {}),
       200: { description: 'Successful orchestrator response.', content: { 'application/json': { schema: { $ref: '#/components/schemas/GenericSuccess' } } } },
       400: { description: 'Invalid request.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },

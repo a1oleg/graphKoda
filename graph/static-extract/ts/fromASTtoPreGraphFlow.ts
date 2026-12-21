@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import ts from 'typescript';
@@ -64,6 +65,7 @@ import { buildAccessorIndex, type AccessorIndex, type AccessorRole } from './fun
 import {
   FunctionFlowDuckdbStage,
 } from './functionFlowDuckdbStage.js';
+import { loadRustNodeBatchNormalizer } from './rustNodeNormalizer.js';
 import {
   canonicalEntity,
   canonicalRelationship,
@@ -20546,7 +20548,7 @@ function compactFunctionForTransport(row: FlowFunctionRow): FlowFunctionTranspor
   };
 }
 
-function compactNodeForTransport(row: FlowNodeRow): FlowNodeTransportRow {
+export function compactNodeForTransport(row: FlowNodeRow): FlowNodeTransportRow {
   const {
     operationDetailJson,
     stableId,
@@ -20688,6 +20690,7 @@ type ArtifactWriter = {
   writeEdge: (row: FlowEdgeRow) => void;
   writeFunction: (row: FlowFunctionRow) => void;
   writeNode: (row: FlowNodeRow) => void;
+  writeNormalizedNodes?: (rows: readonly FlowNodeRow[]) => void;
   writeResource: (row: StorageNode) => void;
   writeResourceEdge: (row: StorageEdge) => void;
   writeResourceLink: (row: StorageLink) => void;
@@ -20695,7 +20698,11 @@ type ArtifactWriter = {
   writeSemanticRelationship: (row: CanonicalRelationship) => void;
 };
 
-function createArtifactWriter(auditIdentities = false, sink?: ArtifactSink): ArtifactWriter {
+function createArtifactWriter(
+  auditIdentities = false,
+  sink?: ArtifactSink,
+  normalizedNodeSink?: (rows: readonly FlowNodeRow[]) => void,
+): ArtifactWriter {
   const auditCounts = new Map<string, number>();
   const auditOwners = new Map<string, string>();
   const auditDuplicates = new Map<string, number>();
@@ -20719,6 +20726,16 @@ function createArtifactWriter(auditIdentities = false, sink?: ArtifactSink): Art
     sink(kind, row);
   }
 
+  function writeNode(row: FlowNodeRow) {
+    if (auditIdentities) {
+      const owner = getStableIdKey(row.parentFnStableId);
+      auditIdentity('node', getStableIdKey(row.stableId), owner);
+      auditNodeCountsByOwner.set(owner, (auditNodeCountsByOwner.get(owner) || 0) + 1);
+      for (const label of row.labels) auditLabelCounts.set(label, (auditLabelCounts.get(label) || 0) + 1);
+    }
+    writeRecord('node', compactNodeForTransport(row));
+  }
+
   return {
     writeFunction(row) {
       if (auditIdentities) {
@@ -20728,15 +20745,8 @@ function createArtifactWriter(auditIdentities = false, sink?: ArtifactSink): Art
       }
       writeRecord('function', compactFunctionForTransport(row));
     },
-    writeNode(row) {
-      if (auditIdentities) {
-        const owner = getStableIdKey(row.parentFnStableId);
-        auditIdentity('node', getStableIdKey(row.stableId), owner);
-        auditNodeCountsByOwner.set(owner, (auditNodeCountsByOwner.get(owner) || 0) + 1);
-        for (const label of row.labels) auditLabelCounts.set(label, (auditLabelCounts.get(label) || 0) + 1);
-      }
-      writeRecord('node', compactNodeForTransport(row));
-    },
+    writeNode,
+    ...(normalizedNodeSink ? { writeNormalizedNodes: normalizedNodeSink } : {}),
     writeEdge(row) {
       if (auditIdentities) {
         const fromId = getStableIdKey(row.fromId);
@@ -20997,9 +21007,8 @@ export function writeFunctionFlowArtifacts(
           measureBody('function-step-operations', () => attachImmediateStepOperationGraph(result, operationIds));
           measureBody('function-syntax-composition', () => attachSyntaxCompositionGraph(result, canonicalEntityById));
           measureBody('function-artifact-transport', () => {
-          for (const nodeRow of result.nodes) {
-            writer.writeNode(nodeRow);
-          }
+          if (writer.writeNormalizedNodes) writer.writeNormalizedNodes(result.nodes);
+          else for (const nodeRow of result.nodes) writer.writeNode(nodeRow);
           for (const edgeRow of result.edges) {
             writer.writeEdge(edgeRow);
           }
@@ -21351,13 +21360,40 @@ export function toCanonicalArtifact(kind: ArtifactKind, value: ArtifactTransport
   return canonicalRelationship({ fromId, toId, type, props });
 }
 
-async function writeFunctionFlowArtifactsDuckdb(
+type DuckdbExtractionSummary = {
+  ok: true;
+  provenance: ReturnType<typeof captureExtractionProvenance>;
+  stageSeconds: number;
+  extractSeconds: number;
+  extractionMetrics: Array<{ operation: string; seconds: number; cpuSeconds: number; rssBytes: number }>;
+  extractionCpuSeconds: number;
+  transportMetrics: unknown[];
+  handoffSeconds: number;
+  duckdbPath: string;
+  parquetDir: string;
+};
+
+type DuckdbFinalizationSummary = {
+  counts: {
+    rawEntities: number;
+    rawRelationships: number;
+    canonicalEntities: number;
+    canonicalRelationships: number;
+  };
+  stageMetrics: unknown[];
+  finalizeSeconds: number;
+  canonicalizeSeconds: number;
+  parquetBytes: { nodes: number; relationships: number };
+};
+
+async function extractFunctionFlowArtifactsDuckdb(
   program: ts.Program,
   stagingPath: string,
   parquetDir: string,
   metadataOnly = false,
   provenance = captureExtractionProvenance(),
-) {
+  keepStageOpen = false,
+): Promise<{ extraction: DuckdbExtractionSummary; stage?: FunctionFlowDuckdbStage }> {
   const started = performance.now();
   let currentPhase = 'initialize';
   let currentRawEntities = 0;
@@ -21379,6 +21415,19 @@ async function writeFunctionFlowArtifactsDuckdb(
   const profileTransport = process.env.GRAPH_EXTRACT_PROFILE_TRANSPORT === '1';
   let normalizationSeconds = 0;
   let normalizationCalls = 0;
+  const normalizeNodesNative = loadRustNodeBatchNormalizer();
+  const normalizedNodeSink = normalizeNodesNative
+    ? (rows: readonly FlowNodeRow[]) => {
+        const records = JSON.parse(normalizeNodesNative(JSON.stringify(rows))) as Array<[string, string[], string]>;
+        if (!Array.isArray(records) || records.length !== rows.length) {
+          throw new Error(`Rust node normalizer returned ${records?.length} records for ${rows.length} nodes.`);
+        }
+        for (const record of records) {
+          if (!Array.isArray(record) || record.length !== 3) throw new Error('Invalid Rust node normalizer record.');
+          stage.addEntitySerialized('node', record[0], record[1], record[2]);
+        }
+      }
+    : undefined;
   const writer = createArtifactWriter(false, (kind, row) => {
     const normalizationStarted = profileTransport ? performance.now() : 0;
     const normalized = toCanonicalArtifact(kind, row);
@@ -21391,7 +21440,7 @@ async function writeFunctionFlowArtifactsDuckdb(
     } else {
       stage.addRelationship(kind, normalized as CanonicalRelationship);
     }
-  });
+  }, normalizedNodeSink);
   const extractionMetrics: { operation: string; seconds: number; cpuSeconds: number; rssBytes: number }[] = [];
   try {
     const extractStarted = performance.now();
@@ -21404,31 +21453,31 @@ async function writeFunctionFlowArtifactsDuckdb(
     writer.close();
     const extractSeconds = Math.round(performance.now() - extractStarted) / 1000;
     const extractCpuUsed = process.cpuUsage(extractCpu);
-    const canonicalizeStarted = performance.now();
     verifyExtractionInputs(provenance);
-    const counts = await stage.finalize();
-    const canonicalizeSeconds = Math.round(performance.now() - canonicalizeStarted) / 1000;
-    process.stdout.write(`${JSON.stringify({
+    const extraction: DuckdbExtractionSummary = {
       ok: true,
       provenance,
-      counts,
-      stageSeconds: Math.round(performance.now() - started) / 1000,
+      stageSeconds: 0,
       extractSeconds,
-      canonicalizeSeconds,
       extractionMetrics,
       extractionCpuSeconds: (extractCpuUsed.user + extractCpuUsed.system) / 1e6,
-      stageMetrics: stage.metrics,
       transportMetrics: profileTransport ? [
         { operation: 'artifact-normalization', seconds: normalizationSeconds, calls: normalizationCalls },
         ...stage.transportMetrics.values(),
       ] : [],
+      handoffSeconds: 0,
       duckdbPath: path.resolve(stagingPath),
       parquetDir: path.resolve(parquetDir),
-      parquetBytes: {
-        nodes: fs.statSync(path.join(parquetDir, 'nodes.parquet')).size,
-        relationships: fs.statSync(path.join(parquetDir, 'relationships.parquet')).size,
-      },
-    })}\n`);
+    };
+    if (keepStageOpen) {
+      extraction.stageSeconds = Math.round(performance.now() - started) / 1000;
+      return { extraction, stage };
+    }
+    const handoffStarted = performance.now();
+    stage.closeForHandoff();
+    extraction.handoffSeconds = Math.round(performance.now() - handoffStarted) / 1000;
+    extraction.stageSeconds = Math.round(performance.now() - started) / 1000;
+    return { extraction };
   } catch (error) {
     stage.close();
     throw error;
@@ -21437,8 +21486,120 @@ async function writeFunctionFlowArtifactsDuckdb(
   }
 }
 
+async function finalizeDuckdbStaging(stagingPath: string, parquetDir: string, confirmedProvenanceId: string) {
+  const started = performance.now();
+  const stage = await FunctionFlowDuckdbStage.resume(stagingPath, parquetDir, confirmedProvenanceId);
+  const counts = await stage.finalize();
+  const elapsed = Math.round(performance.now() - started) / 1000;
+  return {
+    counts,
+    stageMetrics: stage.metrics,
+    finalizeSeconds: elapsed,
+    canonicalizeSeconds: elapsed,
+    parquetBytes: {
+      nodes: fs.statSync(path.join(parquetDir, 'nodes.parquet')).size,
+      relationships: fs.statSync(path.join(parquetDir, 'relationships.parquet')).size,
+    },
+  } as DuckdbFinalizationSummary;
+}
+
+function composeDuckdbSummary(extraction: DuckdbExtractionSummary, finalization: DuckdbFinalizationSummary) {
+  const { provenance, ...rest } = extraction;
+  const finalizeSeconds = Math.round((extraction.handoffSeconds + finalization.finalizeSeconds) * 1000) / 1000;
+  return {
+    ...rest,
+    ok: true,
+    provenance,
+    counts: finalization.counts,
+    stageSeconds: Math.round((extraction.stageSeconds + finalization.finalizeSeconds) * 1000) / 1000,
+    canonicalizeSeconds: finalizeSeconds,
+    stageMetrics: finalization.stageMetrics,
+    parquetBytes: finalization.parquetBytes,
+    finalizeSeconds,
+  };
+}
+
+function runExtractorChild(args: string[]) {
+  return new Promise<{ code: number | null; signal: NodeJS.Signals | null; stdout: string }>((resolve, reject) => {
+    const child = spawn(process.execPath, args, {
+      cwd: process.cwd(),
+      env: process.env,
+      stdio: ['ignore', 'pipe', 'inherit'],
+      windowsHide: true,
+    });
+    let stdout = '';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => { stdout += chunk; });
+    child.on('error', reject);
+    child.on('close', (code, signal) => resolve({ code, signal, stdout }));
+  });
+}
+
+function parseChildSummary(stdout: string, label: string) {
+  const line = stdout.split(/\r?\n/).map((value) => value.trim()).filter((value) => value.startsWith('{')).at(-1);
+  if (!line) throw new Error(`${label} did not return a JSON summary.`);
+  return JSON.parse(line) as Record<string, unknown>;
+}
+
+async function writeFunctionFlowArtifactsDuckdbIsolated(stagingPath: string, parquetDir: string) {
+  const started = performance.now();
+  const child = await runExtractorChild([
+    ...process.execArgv,
+    fileURLToPath(import.meta.url),
+    ...process.argv.slice(2),
+    '--stage-only',
+  ]);
+  if (child.code !== 0) {
+    throw new Error(`DuckDB extraction subprocess failed (exit=${child.code}${child.signal ? `, signal=${child.signal}` : ''}).`);
+  }
+  const parsed = parseChildSummary(child.stdout, 'DuckDB extraction subprocess');
+  const extraction = parsed as unknown as DuckdbExtractionSummary & { stageOnly?: boolean };
+  if (!extraction.ok || extraction.stageOnly !== true || !extraction.provenance?.id) {
+    throw new Error('DuckDB extraction subprocess returned an invalid stage summary.');
+  }
+  const finalization = await finalizeDuckdbStaging(stagingPath, parquetDir, extraction.provenance.id);
+  const summary = composeDuckdbSummary(extraction, finalization);
+  (summary as Record<string, unknown>).finalizationIsolated = true;
+  (summary as Record<string, unknown>).commandWallSeconds = Math.round(performance.now() - started) / 1000;
+  process.stdout.write(`${JSON.stringify(summary)}\n`);
+}
+
+async function writeFunctionFlowArtifactsDuckdb(
+  program: ts.Program,
+  stagingPath: string,
+  parquetDir: string,
+  metadataOnly = false,
+  provenance = captureExtractionProvenance(),
+) {
+  const { extraction, stage } = await extractFunctionFlowArtifactsDuckdb(
+    program, stagingPath, parquetDir, metadataOnly, provenance, true);
+  if (!stage) throw new Error('DuckDB in-process finalization requires the extraction stage handle.');
+  try {
+    const finalization = await finalizeDuckdbStagingFromOpenStage(stage, parquetDir);
+    process.stdout.write(`${JSON.stringify(composeDuckdbSummary(extraction, finalization))}\n`);
+  } catch (error) {
+    stage.close();
+    throw error;
+  }
+}
+
+async function finalizeDuckdbStagingFromOpenStage(stage: FunctionFlowDuckdbStage, parquetDir: string) {
+  const started = performance.now();
+  const counts = await stage.finalize();
+  const elapsed = Math.round(performance.now() - started) / 1000;
+  return {
+    counts,
+    stageMetrics: stage.metrics,
+    finalizeSeconds: elapsed,
+    canonicalizeSeconds: elapsed,
+    parquetBytes: {
+      nodes: fs.statSync(path.join(parquetDir, 'nodes.parquet')).size,
+      relationships: fs.statSync(path.join(parquetDir, 'relationships.parquet')).size,
+    },
+  } as DuckdbFinalizationSummary;
+}
+
 async function main() {
-  const provenance = captureExtractionProvenance();
   const {
     fnStableId,
     fnName,
@@ -21449,8 +21610,32 @@ async function main() {
     stagingPath,
     parquetDir,
     includeParameterOrigins,
+    stageOnly,
+    finalizeOnly,
+    confirmedProvenanceId,
   } = parseFnStableIdArgs();
-  const program = createProgram();
+  if (finalizeOnly) {
+    if (outputFormat !== 'duckdb') {
+      throw new Error('--finalize-only requires --output-format duckdb.');
+    }
+    if (!stagingPath || !parquetDir || !confirmedProvenanceId) {
+      throw new Error('--finalize-only requires --staging-path, --parquet-dir, and --confirmed-provenance-id.');
+    }
+    const finalization = await finalizeDuckdbStaging(stagingPath, parquetDir, confirmedProvenanceId);
+    process.stdout.write(`${JSON.stringify({
+      ok: true,
+      counts: finalization.counts,
+      stageMetrics: finalization.stageMetrics,
+      stageSeconds: finalization.finalizeSeconds,
+      canonicalizeSeconds: finalization.canonicalizeSeconds,
+      finalizeSeconds: finalization.finalizeSeconds,
+      duckdbPath: path.resolve(stagingPath),
+      parquetDir: path.resolve(parquetDir),
+      parquetBytes: finalization.parquetBytes,
+    })}\n`);
+    return;
+  }
+  const provenance = captureExtractionProvenance();
   if (outputFormat === 'duckdb') {
     if (fnStableId || fnName) {
       throw new Error('--output-format duckdb supports full-program extraction only.');
@@ -21458,9 +21643,30 @@ async function main() {
     if (!stagingPath || !parquetDir) {
       throw new Error('--output-format duckdb requires --staging-path and --parquet-dir.');
     }
+    if (stageOnly) {
+      const program = createProgram();
+      const { extraction } = await extractFunctionFlowArtifactsDuckdb(
+        program, stagingPath, parquetDir, metadataOnly, provenance);
+      await new Promise<void>((resolve) => {
+        process.stdout.write(`${JSON.stringify({ ...extraction, stageOnly: true })}\n`, () => resolve());
+      });
+      // All DuckDB handles are closed. Skip teardown of the multi-GB V8 heap;
+      // a normal exit can spend minutes freeing objects that are about to die.
+      process.exit(0);
+      return;
+    }
+    const profilingOnCommandLine = process.execArgv.some(
+      (arg) => arg === '--cpu-prof' || arg.startsWith('--cpu-prof-'));
+    if (process.env.GRAPH_EXTRACT_FINALIZE_IN_PROCESS !== '1' && !profilingOnCommandLine) {
+      await writeFunctionFlowArtifactsDuckdbIsolated(stagingPath, parquetDir);
+      return;
+    }
+    const program = createProgram();
     await writeFunctionFlowArtifactsDuckdb(program, stagingPath, parquetDir, metadataOnly, provenance);
     return;
   }
+  if (stageOnly) throw new Error('--stage-only requires --output-format duckdb.');
+  const program = createProgram();
   if (auditIdentities) {
     const writer = createArtifactWriter(true);
     writeFunctionFlowArtifacts(program, writer, metadataOnly);

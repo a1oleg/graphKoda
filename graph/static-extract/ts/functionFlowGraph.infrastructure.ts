@@ -353,6 +353,9 @@ export function parseFnStableIdArgs(args = process.argv.slice(2)) {
     auditIdentities?: boolean;
     stagingPath?: string;
     parquetDir?: string;
+    stageOnly?: boolean;
+    finalizeOnly?: boolean;
+    confirmedProvenanceId?: string;
   } = {};
 
   for (let index = 0; index < args.length; index += 1) {
@@ -403,6 +406,22 @@ export function parseFnStableIdArgs(args = process.argv.slice(2)) {
 
     if (args[index] === '--audit-identities') {
       result.auditIdentities = true;
+      continue;
+    }
+
+    if (args[index] === '--stage-only') {
+      result.stageOnly = true;
+      continue;
+    }
+
+    if (args[index] === '--finalize-only') {
+      result.finalizeOnly = true;
+      continue;
+    }
+
+    if (args[index] === '--confirmed-provenance-id') {
+      result.confirmedProvenanceId = args[index + 1];
+      index += 1;
     }
   }
 

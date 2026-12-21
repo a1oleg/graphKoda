@@ -65,6 +65,33 @@ test('the audit and Swagger page expose aliases and destructive operations expli
   assert.match(html, /\/api\/openapi\.json/);
 });
 
+test('stage extraction operations are documented with their measured isolation result', () => {
+  const document = buildOpenApiDocument();
+  const expected = [
+    ['get', '/api/extract/stage/status'],
+    ['post', '/api/actions/run-extract-stage'],
+    ['post', '/api/actions/finalize-extract-stage'],
+  ];
+  for (const [method, pathname] of expected) {
+    const operation = document.paths[pathname]?.[method];
+    assert.ok(operation, `${method.toUpperCase()} ${pathname} is missing from OpenAPI`);
+    assert.match(operation.description, /dev\/rustExtractorPilot\.md/);
+  }
+  const extract = document.paths['/api/actions/run-extract-stage'].post;
+  assert.equal(extract.requestBody.content['application/json'].schema.$ref, '#/components/schemas/ExtractStageRequest');
+  assert.match(extract.description, /841\.99/);
+  assert.ok(extract.responses[409]);
+  const finalize = document.paths['/api/actions/finalize-extract-stage'].post;
+  assert.equal(finalize.requestBody.content['application/json'].schema.$ref, '#/components/schemas/FinalizeExtractStageRequest');
+  assert.match(finalize.description, /596\.3/);
+  assert.match(finalize.description, /81\.57/);
+  assert.ok(finalize.responses[409]);
+  const status = document.paths['/api/extract/stage/status'].get;
+  assert.match(status.description, /937\.899/);
+  assert.match(status.description, /1,807,907/);
+  assert.equal(status.parameters.some(parameter => parameter.name === 'tailLog' && parameter.in === 'query'), true);
+});
+
 test('every operation declares exactly one API area', () => {
   const audit = buildApiContractAudit();
   assert.deepEqual(audit.areas.map((area) => area.id), ['infrastructure', 'graph', 'meta']);

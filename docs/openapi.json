@@ -923,6 +923,70 @@
         }
       }
     },
+    "/api/extract/stage/status": {
+      "get": {
+        "tags": [
+          "Infrastructure · Ingestion"
+        ],
+        "x-api-area": "infrastructure",
+        "operationId": "get_api_extract_stage_status",
+        "summary": "Inspect staged extraction and finalization",
+        "description": "Returns configured staging and Parquet paths, file existence and sizes, the last extraction provenance id, the last staged-operation run and whether the stage is ready to finalize. The default full import now runs extraction in a child process, exits it, and finalizes DuckDB in a fresh process. Measurements (dev/rustExtractorPilot.md): on the 2026-12-19 Telegram corpus (2,694,660 raw entities, 5,200,650 raw relationships) extraction took 841.99 s, handoff 13.927 s and fresh finalization 81.57 s; total stageSeconds was 937.899 s. Finalization inside the extraction Node process took 596.3 s. The resulting 1,807,907 nodes and 5,041,450 relationships matched the baseline exactly. Absolute timings vary with host load.",
+        "parameters": [
+          {
+            "name": "tailLog",
+            "in": "query",
+            "required": false,
+            "description": "Include the current staged extraction/finalization log tail.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful orchestrator response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route or graph entity not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Operation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/actions/run-extract": {
       "post": {
         "tags": [
@@ -931,7 +995,7 @@
         "x-api-area": "infrastructure",
         "operationId": "post_api_actions_run_extract",
         "summary": "Start graph extraction",
-        "description": "Starts the managed extractor. Full imports always persist stage timings and a comparison with the previous compatible successful import; retrieve the completed report through GET /api/extract/status.",
+        "description": "Starts the managed full importer, including Neo4j load. Full imports now isolate DuckDB finalization in a fresh process: the extraction child exits before the lightweight parent finalizes the stage. On the 2026-12-19 Telegram run this gave stageSeconds=937.899 s (extraction 841.99 s + handoff 13.927 s + fresh finalization ~81.57 s) versus 596.3 s for in-process finalization alone; catalogs matched with 1,807,907 nodes and 5,041,450 relationships. Full imports persist stage timings and a comparison with the previous compatible successful import; retrieve the completed report through GET /api/extract/status. Measurements: dev/rustExtractorPilot.md.",
         "requestBody": {
           "required": false,
           "content": {
@@ -972,6 +1036,138 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "Operation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/actions/run-extract-stage": {
+      "post": {
+        "tags": [
+          "Infrastructure · Ingestion"
+        ],
+        "x-api-area": "infrastructure",
+        "operationId": "post_api_actions_run_extract_stage",
+        "summary": "Extract into the DuckDB staging database",
+        "description": "Starts full TypeScript extraction with --stage-only. Writes raw_entities/raw_relationships and extraction provenance, then exits without canonicalization, Parquet export or Neo4j writes. Use POST /api/actions/finalize-extract-stage to finish in a fresh process. Measurements (dev/rustExtractorPilot.md): on the 2026-12-19 Telegram corpus (2,694,660 raw entities, 5,200,650 raw relationships), extraction took 841.99 s, handoff 13.927 s under an 8192 MiB Node heap. The Node heap must be about 8 GiB; 4 GiB failed with JavaScript heap out of memory at ~147.5 s.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtractStageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful orchestrator response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route or graph entity not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another extraction/finalization operation is active."
+          },
+          "500": {
+            "description": "Operation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/actions/finalize-extract-stage": {
+      "post": {
+        "tags": [
+          "Infrastructure · Ingestion"
+        ],
+        "x-api-area": "infrastructure",
+        "operationId": "post_api_actions_finalize_extract_stage",
+        "summary": "Finalize a staged extraction in a fresh process",
+        "description": "Starts --finalize-only over the existing DuckDB staging database and writes canonical Parquet. confirmedProvenanceId may be omitted when the last staged extraction wrote its provenance sidecar. Measurements (dev/rustExtractorPilot.md): on the 2026-12-19 Telegram stage, fresh finalization took 81.57 s and 95.494 s including handoff, versus 596.3 s for finalization in the extraction Node process. The resulting 1,807,907 nodes and 5,041,450 relationships matched the baseline exactly (EXCEPT ALL = 0 in both directions). Defaults give DuckDB up to 10 GB and 12 threads computed from host RAM/CPU; override with GRAPH_EXTRACT_DUCKDB_MEMORY_LIMIT and GRAPH_EXTRACT_DUCKDB_THREADS.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinalizeExtractStageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful orchestrator response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route or graph entity not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another extraction/finalization operation is active."
           },
           "500": {
             "description": "Operation failed.",
@@ -1056,8 +1252,8 @@
         ],
         "x-api-area": "infrastructure",
         "operationId": "post_api_actions_stop_extract",
-        "summary": "Run stop extract",
-        "description": "Executes the stop extract orchestrator operation.",
+        "summary": "Stop the active extraction operation",
+        "description": "Stops the managed full import, staged extraction, or stage finalization process tree and refreshes status.",
         "requestBody": {
           "required": false,
           "content": {
@@ -6891,6 +7087,27 @@
           }
         ],
         "additionalProperties": false
+      },
+      "ExtractStageRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "metadataOnly": {
+            "type": "boolean",
+            "default": false,
+            "description": "Write metadata-level raw artifacts only; skip function bodies and semantic reference extraction."
+          }
+        }
+      },
+      "FinalizeExtractStageRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "confirmedProvenanceId": {
+            "type": "string",
+            "description": "Provenance id from GET /api/extract/stage/status; may be omitted when the staged extraction sidecar exists."
+          }
+        }
       },
       "GraphResetRequest": {
         "type": "object",

@@ -314,7 +314,7 @@ node dev/runFullAnnotationReadiness.mjs --analysis-only
 The full-import runner preserves annotations and records import performance,
 then runs inventory, global ranking and unresolved-reference audit. The bottom-up
 simulation is a separate read-only stage and does not certify every production
-annotation profile. Full extraction uses `GRAPH_FULL_EXTRACTOR_HEAP_MB` (12288 by
+annotation profile. Full extraction uses `GRAPH_FULL_EXTRACTOR_HEAP_MB` (8192 by
 default); the Node heap budget is logged separately from DuckDB memory settings.
 `--catalog-only` resumes loading the existing complete extraction without re-extracting.
 Structured provenance fields are JSON-encoded for Neo4j properties, preserving

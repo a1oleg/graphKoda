@@ -12,9 +12,16 @@ const EXTRACT_MODES = {
 
 let activeRun = null;
 let lastRun = null;
+let lastStageRun = null;
+
+const DEFAULT_STAGE_PATH = path.join(projectPaths.dataRoot, 'cache', 'function-flow.duckdb');
+const DEFAULT_PARQUET_DIR = path.join(projectPaths.dataRoot, 'cache', 'function-flow-parquet');
+const STAGE_OPERATIONS = new Set(['extract-stage', 'finalize-stage']);
+const DEFAULT_STAGE_EXTRACTOR_HEAP_MB = 8192;
+const DEFAULT_STAGE_FINALIZER_HEAP_MB = 2048;
 
 function recordPerformance(run, result = null) {
-  if (run.fnStableId) return;
+  if (run.fnStableId || (run.operation && run.operation !== 'full-import')) return;
   try { run.performance = saveImportPerformance(run, result); }
   catch (error) {
     run.performanceError = error.message;
@@ -272,6 +279,7 @@ function refreshActiveRun() {
     signal: 'lost',
     running: false,
   };
+  if (STAGE_OPERATIONS.has(activeRun.operation)) lastStageRun = lastRun;
   recordPerformance(lastRun);
   activeRun = null;
 }
@@ -426,6 +434,162 @@ finally:
   }
 }
 
+function stageMetadataPath(stagingPath = DEFAULT_STAGE_PATH) {
+  return `${stagingPath}.stage.json`;
+}
+
+function resolveStageHeapMb(envName, fallback) {
+  const value = Number(process.env[envName] || fallback);
+  return Number.isInteger(value) && value >= 1024 ? value : fallback;
+}
+
+function resolveStageExtractorHeapMb() {
+  return resolveStageHeapMb('GRAPH_FULL_EXTRACTOR_HEAP_MB', DEFAULT_STAGE_EXTRACTOR_HEAP_MB);
+}
+
+function resolveStageFinalizerHeapMb() {
+  return resolveStageHeapMb('GRAPH_EXTRACT_FINALIZER_HEAP_MB', DEFAULT_STAGE_FINALIZER_HEAP_MB);
+}
+
+function readStageMetadata(metadataPath = stageMetadataPath()) {
+  try {
+    if (!fs.existsSync(metadataPath)) return null;
+    return JSON.parse(fs.readFileSync(metadataPath, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function stageFileState(filePath) {
+  try {
+    const stat = fs.statSync(filePath);
+    return {
+      path: filePath,
+      exists: stat.isFile(),
+      bytes: stat.isFile() ? stat.size : null,
+      modifiedAt: stat.isFile() ? new Date(stat.mtimeMs).toISOString() : null,
+    };
+  } catch {
+    return { path: filePath, exists: false, bytes: null, modifiedAt: null };
+  }
+}
+
+export function getExtractStageMeasurements() {
+  return {
+    report: 'dev/rustExtractorPilot.md',
+    corpus: 'telegram-tt@28ffcf710b15571e5a2f7bb3bdce3fc90fc8ec80',
+    recordedAt: '2026-12-19',
+    fullTelegram: {
+      rawEntities: 2694660,
+      rawRelationships: 5200650,
+      canonicalEntities: 1807907,
+      canonicalRelationships: 5041450,
+      extractSeconds: 841.99,
+      handoffSeconds: 13.927,
+      freshFinalizeSeconds: 81.567,
+      finalizeSecondsIncludingHandoff: 95.494,
+      isolatedStageSeconds: 937.899,
+      observedInProcessFinalizeSeconds: 596.3,
+      catalogDifferences: 0,
+    },
+    utilSubset: {
+      sourceFiles: 231,
+      rawEntities: 240621,
+      rawRelationships: 438706,
+      canonicalEntities: 157254,
+      canonicalRelationships: 429648,
+      extractSeconds: 36.205,
+      handoffSeconds: 0.511,
+      freshFinalizeSeconds: 3.089,
+      finalizeSecondsIncludingHandoff: 3.6,
+      isolatedStageSeconds: 40.106,
+      catalogDifferences: 0,
+    },
+    caveats: [
+      'Absolute full-run seconds vary with host load and Node/DuckDB memory limits.',
+      'The controlled 3-pair src/util comparison showed isolated finalization + fresh defaults at 40.1 s versus ~52 s mean for the old in-process 4 GB/8-thread setup; this is not a pure single-variable A/B.',
+      'Prepare a fresh process for DuckDB finalization; retaining a multi-GB V8 heap alongside DuckDB caused 596.3 s finalization in-process.',
+    ],
+  };
+}
+
+export function getExtractStageState() {
+  const stagingPath = DEFAULT_STAGE_PATH;
+  const parquetDir = DEFAULT_PARQUET_DIR;
+  const metadataPath = stageMetadataPath(stagingPath);
+  const staging = stageFileState(stagingPath);
+  const nodes = stageFileState(path.join(parquetDir, 'nodes.parquet'));
+  const relationships = stageFileState(path.join(parquetDir, 'relationships.parquet'));
+  const metadata = readStageMetadata(metadataPath);
+  const extractionFinishedAt = metadata?.finishedAt ? Date.parse(metadata.finishedAt) : null;
+  const finalizationFinishedAt = metadata?.lastFinalization?.finishedAt
+    ? Date.parse(metadata.lastFinalization.finishedAt) : null;
+  const finalizedAfterExtraction = Number.isFinite(extractionFinishedAt)
+    && Number.isFinite(finalizationFinishedAt) && finalizationFinishedAt >= extractionFinishedAt;
+  return {
+    stagingPath,
+    parquetDir,
+    metadataPath,
+    staging,
+    parquet: { dir: parquetDir, nodes, relationships },
+    provenance: metadata?.provenance || null,
+    provenanceId: metadata?.provenance?.id || null,
+    lastExtraction: metadata?.lastExtraction || null,
+    lastFinalization: metadata?.lastFinalization || null,
+    readyToFinalize: Boolean(staging.exists && metadata?.provenance?.id && !activeRun && !finalizedAfterExtraction),
+    settings: {
+      extractorHeapMb: resolveStageExtractorHeapMb(),
+      finalizerHeapMb: resolveStageFinalizerHeapMb(),
+      duckdbMemoryLimit: process.env.GRAPH_EXTRACT_DUCKDB_MEMORY_LIMIT || null,
+      duckdbThreads: process.env.GRAPH_EXTRACT_DUCKDB_THREADS || null,
+    },
+    measurements: getExtractStageMeasurements(),
+  };
+}
+
+export function buildExtractStageCommand({
+  stagingPath = DEFAULT_STAGE_PATH,
+  parquetDir = DEFAULT_PARQUET_DIR,
+  metadataOnly = false,
+  heapMb = resolveStageExtractorHeapMb(),
+} = {}) {
+  return {
+    command: process.execPath,
+    args: [
+      `--max-old-space-size=${heapMb}`,
+      '--import', 'tsx',
+      path.resolve(process.cwd(), 'graph', 'static-extract', 'ts', 'fromASTtoPreGraphFlow.ts'),
+      '--output-format', 'duckdb',
+      '--staging-path', stagingPath,
+      '--parquet-dir', parquetDir,
+      '--stage-only',
+      ...(metadataOnly ? ['--metadata-only'] : []),
+    ],
+  };
+}
+
+export function buildFinalizeStageCommand({
+  stagingPath = DEFAULT_STAGE_PATH,
+  parquetDir = DEFAULT_PARQUET_DIR,
+  confirmedProvenanceId,
+  heapMb = resolveStageFinalizerHeapMb(),
+} = {}) {
+  if (!confirmedProvenanceId) throw new Error('confirmedProvenanceId is required for finalize-only.');
+  return {
+    command: process.execPath,
+    args: [
+      `--max-old-space-size=${heapMb}`,
+      '--import', 'tsx',
+      path.resolve(process.cwd(), 'graph', 'static-extract', 'ts', 'fromASTtoPreGraphFlow.ts'),
+      '--output-format', 'duckdb',
+      '--staging-path', stagingPath,
+      '--parquet-dir', parquetDir,
+      '--finalize-only',
+      '--confirmed-provenance-id', confirmedProvenanceId,
+    ],
+  };
+}
+
 export function getExtractPlan() {
   return {
     performance: {
@@ -447,6 +611,28 @@ export function getExtractPlan() {
         bodyField: 'preserveAnnotations',
         default: true,
       },
+    },
+    stagePipeline: {
+      description: 'Two-phase full extraction: write raw DuckDB staging in an extraction child, exit it, then canonicalize and export Parquet in a fresh Node process. The default full import runs this automatically; the stage routes expose both phases separately.',
+      routes: {
+        status: 'GET /api/extract/stage/status',
+        extract: 'POST /api/actions/run-extract-stage',
+        finalize: 'POST /api/actions/finalize-extract-stage',
+        stop: 'POST /api/actions/stop-extract',
+      },
+      stagingPath: DEFAULT_STAGE_PATH,
+      parquetDir: DEFAULT_PARQUET_DIR,
+      metadataPath: stageMetadataPath(),
+      nodeHeapMb: {
+        extraction: resolveStageExtractorHeapMb(),
+        finalization: resolveStageFinalizerHeapMb(),
+      },
+      duckdbResources: {
+        memoryLimitEnv: 'GRAPH_EXTRACT_DUCKDB_MEMORY_LIMIT',
+        threadsEnv: 'GRAPH_EXTRACT_DUCKDB_THREADS',
+        defaults: 'memory_limit 2..10 GB from 0.65 x host RAM; threads 2..12 from logical CPU count',
+      },
+      measurements: getExtractStageMeasurements(),
     },
     scripts: {
       func: 'graph:extract:func',
@@ -723,6 +909,7 @@ export function startExtract({
   });
 
   const run = {
+    operation: 'full-import',
     mode: normalizedMode,
     fnStableId: scopedFnStableId,
     preserveAnnotations: shouldPreserveAnnotations,
@@ -826,7 +1013,7 @@ export function stopExtract() {
     }
   }
 
-  const graphImportRunStop = markGraphImportRunStopped(run.logPath);
+  const graphImportRunStop = STAGE_OPERATIONS.has(run.operation) ? null : markGraphImportRunStopped(run.logPath);
 
   lastRun = {
     ...run,
@@ -835,6 +1022,7 @@ export function stopExtract() {
     signal: 'stopped',
     running: false,
   };
+  if (STAGE_OPERATIONS.has(run.operation)) lastStageRun = lastRun;
   recordPerformance(lastRun);
   activeRun = null;
 
@@ -845,5 +1033,257 @@ export function stopExtract() {
     stoppedPids: pids,
     graphImportRunStop,
     lastRun: decorateRun(lastRun, { tailLog: true }),
+  };
+}
+
+function writeStageExtractionMetadata(summary, run) {
+  const stagingPath = run.stagingPath || DEFAULT_STAGE_PATH;
+  const parquetDir = run.parquetDir || DEFAULT_PARQUET_DIR;
+  const metadataPath = run.metadataPath || stageMetadataPath(stagingPath);
+  const record = {
+    version: 1,
+    operation: 'extract-stage',
+    stagingPath: path.resolve(stagingPath),
+    parquetDir: path.resolve(parquetDir),
+    finishedAt: run.finishedAt,
+    exitCode: run.exitCode,
+    pid: run.pid,
+    provenance: summary.provenance || null,
+    lastExtraction: {
+      stageOnly: true,
+      extractSeconds: summary.extractSeconds ?? null,
+      stageSeconds: summary.stageSeconds ?? null,
+      handoffSeconds: summary.handoffSeconds ?? null,
+      extractionCpuSeconds: summary.extractionCpuSeconds ?? null,
+      extractionMetrics: summary.extractionMetrics || [],
+      transportMetrics: summary.transportMetrics || [],
+    },
+    lastFinalization: null,
+  };
+  fs.writeFileSync(metadataPath, JSON.stringify(record, null, 2), 'utf8');
+}
+
+function updateStageFinalizationMetadata(summary, run) {
+  const stagingPath = run.stagingPath || DEFAULT_STAGE_PATH;
+  const parquetDir = run.parquetDir || DEFAULT_PARQUET_DIR;
+  const metadataPath = run.metadataPath || stageMetadataPath(stagingPath);
+  let record = readStageMetadata(metadataPath);
+  if (!record) {
+    record = {
+      version: 1,
+      stagingPath: path.resolve(stagingPath),
+      parquetDir: path.resolve(parquetDir),
+      provenance: { id: run.confirmedProvenanceId || null },
+      lastExtraction: null,
+    };
+  }
+  record.lastFinalization = {
+    finishedAt: run.finishedAt,
+    exitCode: run.exitCode,
+    pid: run.pid,
+    counts: summary.counts,
+    stageSeconds: summary.stageSeconds ?? null,
+    finalizeSeconds: summary.finalizeSeconds ?? null,
+    canonicalizeSeconds: summary.canonicalizeSeconds ?? null,
+    stageMetrics: summary.stageMetrics || [],
+    parquetBytes: summary.parquetBytes || null,
+    finalizationIsolated: true,
+  };
+  fs.writeFileSync(metadataPath, JSON.stringify(record, null, 2), 'utf8');
+}
+
+function startStageOperation({
+  operation,
+  command,
+  logPrefix,
+  metadata,
+  beforeSpawn,
+}) {
+  refreshActiveRun();
+  if (activeRun) {
+    return {
+      ok: false,
+      running: true,
+      error: `Graph extraction is already running (${activeRun.operation || activeRun.mode}).`,
+      activeRun: decorateRun(activeRun),
+    };
+  }
+  if (beforeSpawn) beforeSpawn();
+  const logPath = path.join(
+    ensureLogDir(),
+    `${logPrefix}${new Date().toISOString().replace(/[:.]/g, '-')}.log`,
+  );
+  appendLogLine(logPath, `[orchestrator] starting ${operation}`);
+  const childEnv = { ...process.env, ...readLocalGraphEnv(), PYTHONUNBUFFERED: '1', FORCE_COLOR: '0' };
+  const child = spawn(command.command, command.args, {
+    cwd: process.cwd(),
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+    env: childEnv,
+  });
+
+  const decoder = new StringDecoder('utf8');
+  let stdoutText = '';
+  let stdoutPending = '';
+  const consumeStdout = (text) => {
+    stdoutText += text;
+    stdoutPending += text;
+    let end;
+    while ((end = stdoutPending.indexOf('\n')) >= 0) {
+      stdoutPending = stdoutPending.slice(end + 1);
+    }
+  };
+  child.stdout?.on('data', (chunk) => {
+    fs.appendFileSync(logPath, chunk);
+    consumeStdout(decoder.write(chunk));
+  });
+  child.stderr?.on('data', (chunk) => {
+    fs.appendFileSync(logPath, chunk);
+  });
+
+  const run = {
+    operation,
+    mode: 'func',
+    script: operation === 'extract-stage' ? 'extract-stage' : 'finalize-extract-stage',
+    scriptArgs: command.args.slice(1),
+    pid: child.pid,
+    startedAt: new Date().toISOString(),
+    finishedAt: null,
+    exitCode: null,
+    signal: null,
+    running: true,
+    logPath,
+    ...metadata,
+  };
+  activeRun = run;
+  lastStageRun = run;
+
+  child.on('error', (error) => {
+    if (activeRun?.pid !== child.pid) return;
+    appendLogLine(logPath, `[orchestrator] process error: ${error.message}`);
+    lastRun = {
+      ...activeRun,
+      finishedAt: new Date().toISOString(),
+      exitCode: null,
+      signal: 'error',
+      error: error.message,
+      running: false,
+    };
+    lastStageRun = lastRun;
+    recordPerformance(lastRun);
+    activeRun = null;
+  });
+
+  child.on('exit', () => {
+    if (activeRun?.pid === child.pid) activeRun.drainingOutput = true;
+  });
+  child.on('close', (code, signal) => {
+    if (activeRun?.pid !== child.pid) return;
+    appendLogLine(logPath, `[orchestrator] finished exitCode=${Number.isInteger(code) ? code : 'null'} signal=${signal || 'null'}`);
+    consumeStdout(decoder.end());
+    const result = parseLastJsonLine(stdoutText);
+    const failed = code !== 0 || !result?.ok;
+    lastRun = {
+      ...activeRun,
+      finishedAt: new Date().toISOString(),
+      exitCode: Number.isInteger(code) ? code : null,
+      signal: signal || null,
+      running: false,
+      result,
+      ...(failed ? { error: result?.error || `Stage process exited with code ${code}.` } : {}),
+    };
+    try {
+      if (!failed && operation === 'extract-stage' && result.provenance?.id) {
+        writeStageExtractionMetadata(result, lastRun);
+      } else if (!failed && operation === 'finalize-stage') {
+        updateStageFinalizationMetadata(result, lastRun);
+      }
+    } catch (error) {
+      lastRun.metadataError = error instanceof Error ? error.message : String(error);
+      appendLogLine(logPath, `[orchestrator] stage metadata update failed: ${lastRun.metadataError}`);
+    }
+    lastStageRun = lastRun;
+    recordPerformance(lastRun, result);
+    activeRun = null;
+  });
+
+  return { ok: true, running: true, run };
+}
+
+export function startExtractStage({ metadataOnly = false } = {}) {
+  const stagingPath = DEFAULT_STAGE_PATH;
+  const parquetDir = DEFAULT_PARQUET_DIR;
+  const metadataPath = stageMetadataPath(stagingPath);
+  const command = buildExtractStageCommand({ stagingPath, parquetDir, metadataOnly });
+  return startStageOperation({
+    operation: 'extract-stage',
+    command,
+    logPrefix: 'extract-stage-',
+    metadata: {
+      stagingPath,
+      parquetDir,
+      metadataPath,
+      metadataOnly: Boolean(metadataOnly),
+      heapMb: resolveStageExtractorHeapMb(),
+    },
+    beforeSpawn: () => fs.rmSync(metadataPath, { force: true }),
+  });
+}
+
+export function startFinalizeExtractStage({ confirmedProvenanceId } = {}) {
+  refreshActiveRun();
+  if (activeRun) {
+    return {
+      ok: false,
+      running: true,
+      error: `Graph extraction is already running (${activeRun.operation || activeRun.mode}).`,
+      activeRun: decorateRun(activeRun),
+    };
+  }
+  const stagingPath = DEFAULT_STAGE_PATH;
+  const parquetDir = DEFAULT_PARQUET_DIR;
+  const metadataPath = stageMetadataPath(stagingPath);
+  const metadata = readStageMetadata(metadataPath);
+  const provenanceId = String(confirmedProvenanceId || metadata?.provenance?.id || '').trim();
+  if (!fs.existsSync(stagingPath)) {
+    return {
+      ok: false,
+      running: false,
+      notFound: true,
+      error: `No DuckDB extraction stage exists at ${stagingPath}. Run POST /api/actions/run-extract-stage first.`,
+    };
+  }
+  if (!provenanceId) {
+    return {
+      ok: false,
+      running: false,
+      error: 'No confirmed extraction provenance id is available; pass confirmedProvenanceId or complete a staged extraction.',
+    };
+  }
+  const command = buildFinalizeStageCommand({ stagingPath, parquetDir, confirmedProvenanceId: provenanceId });
+  return startStageOperation({
+    operation: 'finalize-stage',
+    command,
+    logPrefix: 'extract-stage-finalize-',
+    metadata: {
+      stagingPath,
+      parquetDir,
+      metadataPath,
+      confirmedProvenanceId: provenanceId,
+      heapMb: resolveStageFinalizerHeapMb(),
+    },
+  });
+}
+
+export function getExtractStageStatus({ tailLog = false } = {}) {
+  refreshActiveRun();
+  return {
+    ok: true,
+    running: Boolean(activeRun),
+    activeOperation: activeRun?.operation || null,
+    activeRun: activeRun ? decorateRun(activeRun, { tailLog }) : null,
+    lastStageRun: lastStageRun ? decorateRun(lastStageRun, { tailLog }) : null,
+    stage: getExtractStageState(),
+    plan: getExtractPlan(),
   };
 }

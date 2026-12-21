@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {captureExtractionProvenance} from '../../../dev/extractionProvenance.mjs';
 
@@ -30,6 +31,19 @@ export type TransportMetric = { operation: string; seconds: number; calls: numbe
 // This only controls DuckDB appender flushing. Neo4j transaction batching is
 // configured independently by fromPreGraphToNeo4j.py.
 const DUCKDB_APPENDER_FLUSH_ROWS = 50_000;
+
+function duckdbResourceOptions() {
+  const defaultMemoryLimit = `${Math.max(2, Math.min(10, Math.floor(os.totalmem() / 2 ** 30 * 0.65)))}GB`;
+  const defaultThreads = String(Math.max(2, Math.min(12,
+    typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length)));
+  const memoryLimit = process.env.GRAPH_EXTRACT_DUCKDB_MEMORY_LIMIT?.trim() || defaultMemoryLimit;
+  const threads = process.env.GRAPH_EXTRACT_DUCKDB_THREADS?.trim() || defaultThreads;
+  return {
+    memory_limit: memoryLimit,
+    threads,
+    preserve_insertion_order: 'false',
+  };
+}
 
 function sqlPath(filePath: string) {
   return filePath.replaceAll("'", "''");
@@ -80,9 +94,7 @@ export class FunctionFlowDuckdbStage {
       if (fs.existsSync(filePath)) fs.rmSync(filePath);
     }
 
-    const instance = await DuckDBInstance.create(resolvedDatabasePath, {
-      preserve_insertion_order: 'false',
-    });
+    const instance = await DuckDBInstance.create(resolvedDatabasePath, duckdbResourceOptions());
     const connection = await instance.connect();
     await connection.run(`CREATE TABLE extraction_provenance (id VARCHAR PRIMARY KEY, metadata_json VARCHAR)`);
     const metadata = await connection.createAppender('extraction_provenance');
@@ -143,9 +155,7 @@ export class FunctionFlowDuckdbStage {
 
   static async resume(databasePath: string, parquetDir: string, confirmedProvenanceId: string) {
     if (!fs.existsSync(databasePath)) throw new Error('Staging database does not exist.');
-    const instance = await DuckDBInstance.create(path.resolve(databasePath), {
-      memory_limit: '4GB', threads: '2', preserve_insertion_order: 'false',
-    });
+    const instance = await DuckDBInstance.create(path.resolve(databasePath), duckdbResourceOptions());
     const connection = await instance.connect();
     try {
       const rows = (await connection.runAndReadAll('SELECT metadata_json FROM extraction_provenance')).getRows();
@@ -174,12 +184,15 @@ export class FunctionFlowDuckdbStage {
   }
 
   addEntity(sourceKind: string, row: CanonicalEntity) {
-    const propsJson = this.serializeProperties(row.props);
+    this.addEntitySerialized(sourceKind, row.stableId, row.labels, this.serializeProperties(row.props));
+  }
+
+  addEntitySerialized(sourceKind: string, stableId: string, labels: string[], propsJson: string) {
     const appendStarted = this.profileTransport ? performance.now() : 0;
     this.ordinal += 1n;
     this.entityAppender.appendBigInt(this.ordinal);
-    this.entityAppender.appendVarchar(row.stableId);
-    this.entityAppender.appendList(row.labels);
+    this.entityAppender.appendVarchar(stableId);
+    this.entityAppender.appendList(labels);
     this.entityAppender.appendVarchar(propsJson);
     this.entityAppender.appendVarchar(sourceKind);
     this.entityAppender.endRow();
@@ -377,5 +390,13 @@ export class FunctionFlowDuckdbStage {
     try { this.relationshipAppender.closeSync(); } catch {}
     try { this.connection.closeSync(); } catch {}
     try { this.instance.closeSync(); } catch {}
+  }
+
+  /** Closes the DuckDB handle after extraction, leaving raw tables for a fresh finalizer process. */
+  closeForHandoff() {
+    this.entityAppender.closeSync();
+    this.relationshipAppender.closeSync();
+    this.connection.closeSync();
+    this.instance.closeSync();
   }
 }

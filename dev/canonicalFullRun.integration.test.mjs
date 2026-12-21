@@ -29,7 +29,7 @@ test('full DuckDB Fisher run keeps the same canonical node properties without fl
     }));
     const staging = path.join(project, 'stage.duckdb');
     const parquet = path.join(project, 'parquet');
-    execFileSync(process.execPath, [
+    const stdout = execFileSync(process.execPath, [
       '--import', 'tsx',
       path.join(root, 'graph/static-extract/ts/fromASTtoPreGraphFlow.ts'),
       '--output-format', 'duckdb',
@@ -39,8 +39,18 @@ test('full DuckDB Fisher run keeps the same canonical node properties without fl
       cwd: root,
       env: { ...process.env, graphKoda_SOURCE_ROOT: project },
       stdio: 'pipe',
+      encoding: 'utf8',
       maxBuffer: 4 * 1024 * 1024,
     });
+    const summary = JSON.parse(stdout.trim().split(/\r?\n/).pop());
+    assert.equal(summary.ok, true);
+    if (process.env.GRAPH_EXTRACT_FINALIZE_IN_PROCESS === '1') {
+      assert.equal(summary.finalizationIsolated, undefined);
+    } else {
+      assert.equal(summary.finalizationIsolated, true, 'full DuckDB finalization must run after the extraction process exits');
+    }
+    assert.ok(summary.counts.canonicalEntities > 0);
+    assert.ok(summary.counts.canonicalRelationships > 0);
 
     const instance = await DuckDBInstance.create(':memory:');
     const connection = await instance.connect();

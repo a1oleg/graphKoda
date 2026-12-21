@@ -230,7 +230,10 @@ def run_scoped_extractor(fn_stable_id: str) -> dict[str, Any]:
 
 
 def run_full_extractor(staging_path: Path, parquet_dir: Path) -> dict[str, Any]:
-    heap_mb = int(os.getenv('GRAPH_FULL_EXTRACTOR_HEAP_MB', '12288'))
+    # 4 GiB exhausts the heap on the Telegram corpus; 8 GiB completed the full
+    # extraction. DuckDB finalization now runs after this extractor exits, so
+    # its DuckDB budget does not overlap the extraction heap.
+    heap_mb = int(os.getenv('GRAPH_FULL_EXTRACTOR_HEAP_MB', '8192'))
     if heap_mb < 1024:
         raise ValueError('GRAPH_FULL_EXTRACTOR_HEAP_MB must be at least 1024.')
     command = extractor_command([

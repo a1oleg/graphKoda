@@ -947,6 +947,27 @@ export function collectCanonicalReferenceGraph(program: ts.Program): CanonicalRe
     if (ts.isCallExpression(current) && isIdentityCallable(current) && current.arguments[0]) {
       return callbackImplementations(current.arguments[0], visitedDeclarations);
     }
+    // A callable result may be produced by a wrapper around a function
+    // argument (memoizers, callback binders, overloaded factories). Detect
+    // that from the callable return type instead of naming the wrapper.
+    // Exclude arguments that themselves return a function: those are
+    // factories (for example a lazy factory passed to a memoizer), not the
+    // callback that the wrapper returns.
+    if (ts.isCallExpression(current)) {
+      const resultType = checker.getTypeAtLocation(current);
+      if (!resultType.getCallSignatures().length) return [];
+      const implementations: ts.FunctionLikeDeclaration[] = [];
+      for (const argument of current.arguments) {
+        for (const implementation of callbackImplementations(argument, visitedDeclarations)) {
+          const implementationType = checker.getTypeAtLocation(implementation);
+          const returnsCallable = implementationType.getCallSignatures().some((signature) => (
+            checker.getReturnTypeOfSignature(signature).getCallSignatures().length > 0
+          ));
+          if (!returnsCallable) implementations.push(implementation);
+        }
+      }
+      return [...new Set(implementations)];
+    }
     if (!ts.isIdentifier(current) && !ts.isPropertyAccessExpression(current)) return [];
     const implementations: ts.FunctionLikeDeclaration[] = [];
     for (const declaration of symbolDeclarations(checker, expressionTargetNode(current))) {
@@ -1068,6 +1089,35 @@ export function collectCanonicalReferenceGraph(program: ts.Program): CanonicalRe
     return undefined;
   }
 
+  // A function's return type is a contextual type only for the value it
+  // actually returns. Do not leak it into nested object literals (call
+  // arguments, property initializers, collection items) in the same body.
+  function declaredReturnTypeForReturnedObject(node: ts.ObjectLiteralExpression): ts.Type | undefined {
+    let current: ts.Node = node;
+    while (current.parent) {
+      const parent = current.parent;
+      if (
+        (ts.isParenthesizedExpression(parent)
+          || ts.isAsExpression(parent)
+          || ts.isSatisfiesExpression(parent)
+          || ts.isNonNullExpression(parent))
+        && parent.expression === current
+      ) {
+        current = parent;
+        continue;
+      }
+      if (ts.isReturnStatement(parent) && parent.expression === current) {
+        const owner = enclosingFunction(parent);
+        return owner?.type ? checker.getTypeFromTypeNode(owner.type) : undefined;
+      }
+      if (ts.isArrowFunction(parent) && parent.body === current) {
+        return parent.type ? checker.getTypeFromTypeNode(parent.type) : undefined;
+      }
+      return undefined;
+    }
+    return undefined;
+  }
+
   function emitObjectConstruction(node: ts.ObjectLiteralExpression): string {
     const id = stableId(node, 'object-construction');
     if (emittedObjects.has(node)) return id;
@@ -1080,6 +1130,35 @@ export function collectCanonicalReferenceGraph(program: ts.Program): CanonicalRe
     markEnclosingFunctionImplementation(node, id);
     const contextualTypes = [checker.getContextualType(node), declaredReturnTypeForWrappedObject(node)]
       .filter((type): type is ts.Type => Boolean(type));
+    const contextualMembers = new Map<string, { memberName: string; declaration: ts.Declaration }>();
+    const collectMembersForType = (
+      type: ts.Type | undefined,
+      destination: typeof contextualMembers,
+    ) => {
+      if (!type) return;
+      const normalized = checker.getNonNullableType(type);
+      const parts = normalized.isUnion() ? normalized.types : [normalized];
+      for (const part of parts) {
+        for (const symbol of checker.getPropertiesOfType(checker.getApparentType(part))) {
+          if (!symbol.name || symbol.name.startsWith('__')) continue;
+          for (const declaration of symbol.declarations || []) {
+            if (!isTrackedSourceFile(declaration.getSourceFile())) continue;
+            destination.set(`${symbol.name}\u0000${declaration.getSourceFile().fileName}\u0000${declaration.getStart()}`, {
+              memberName: symbol.name,
+              declaration,
+            });
+          }
+        }
+      }
+    };
+    const hasSpread = node.properties.some((property) => ts.isSpreadAssignment(property));
+    if (hasSpread) {
+      const reconstructionContextTypes = [
+        checker.getContextualType(node),
+        declaredReturnTypeForReturnedObject(node),
+      ].filter((type): type is ts.Type => Boolean(type));
+      for (const type of reconstructionContextTypes) collectMembersForType(type, contextualMembers);
+    }
     node.properties.forEach((property, index) => {
       if (ts.isSpreadAssignment(property)) {
         const spreadId = stableId(property, 'object-spread');
@@ -1087,6 +1166,27 @@ export function collectCanonicalReferenceGraph(program: ts.Program): CanonicalRe
           props: { ...sourceProps(property), index } });
         emitRelationship(id, spreadId, 'SPREADS_FROM', { index, layer: 'functional', overwriteOrder: 'left-to-right' });
         emitRelationship(spreadId, emitExpressionValue(property.expression), 'VALUE_FROM', { layer: 'functional' });
+        let spreadMembers = new Map<string, { memberName: string; declaration: ts.Declaration }>();
+        collectMembersForType(checker.getTypeAtLocation(property.expression), spreadMembers);
+        let candidateSpreadMembers = false;
+        // A call such as omit<T, K>(value, keys) can expose a mapped return
+        // type with no statically known properties while the runtime spread
+        // still copies fields. Fall back to every field of the target's
+        // contextual type, but mark those field origins as candidates.
+        if (!spreadMembers.size && contextualMembers.size) {
+          spreadMembers = new Map(contextualMembers);
+          candidateSpreadMembers = true;
+        }
+        for (const { memberName, declaration } of spreadMembers.values()) {
+          emitRelationship(spreadId, emitDeclaration(declaration, 'MemberDeclaration'), 'SPREADS_MEMBER', {
+            layer: 'functional',
+            resolution: candidateSpreadMembers
+              ? 'typescript-checker-spread-contextual-candidate'
+              : 'typescript-checker-spread-source-type',
+            memberName,
+            ...(candidateSpreadMembers ? { candidate: true } : {}),
+          });
+        }
         return;
       }
       const propertyId = stableId(property, 'property-value');
@@ -1135,6 +1235,21 @@ export function collectCanonicalReferenceGraph(program: ts.Program): CanonicalRe
         }
       }
     });
+    // Object literals that spread an existing value rebuild fields of their
+    // contextual type even when no property is written explicitly. Record
+    // that field-level contract generically; whether the result is a state
+    // update or an ordinary value is left to later stages.
+    for (const { memberName, declaration } of contextualMembers.values()) {
+      const explicitProperty = node.properties.some((property) => (
+        !ts.isSpreadAssignment(property) && propertyNameText(property) === memberName
+      ));
+      emitRelationship(id, emitDeclaration(declaration, 'MemberDeclaration'), 'CONSTRUCTS_MEMBER', {
+        layer: 'functional',
+        resolution: 'typescript-checker-spread-contextual-type',
+        memberName,
+        explicitProperty,
+      });
+    }
     return id;
   }
 
@@ -2132,6 +2247,107 @@ export function collectCanonicalReferenceGraph(program: ts.Program): CanonicalRe
         );
       });
     }
+  }
+
+  // A call that receives a literal key together with a function value is a
+  // keyed handler registration (event tables, command maps, action buses).
+  // Keep this convention generic: no framework or dispatcher names are used.
+  const handlersByLiteralKey = new Map<string, Map<string, {
+    registrationCallId: string;
+    keyArgumentIndex: number;
+    handlerArgumentIndex: number;
+  }>>();
+  for (const registrationCall of emittedCalls) {
+    const registrationCallId = stableId(registrationCall, 'call');
+    const literalKeys = registrationCall.arguments.flatMap((argument, argumentIndex) => {
+      const expression = unwrapExpression(argument);
+      return ts.isStringLiteralLike(expression) && expression.text
+        ? [{ key: expression.text, argumentIndex }]
+        : [];
+    });
+    if (!literalKeys.length) continue;
+    const handlerArguments = registrationCall.arguments.flatMap((argument, argumentIndex) => (
+      callbackImplementations(argument).map((implementation) => ({ implementation, argumentIndex }))
+    ));
+    if (!handlerArguments.length) continue;
+    for (const { key, argumentIndex: keyArgumentIndex } of literalKeys) {
+      for (const { implementation, argumentIndex: handlerArgumentIndex } of handlerArguments) {
+        if (handlerArgumentIndex === keyArgumentIndex) continue;
+        const implementationId = emitDeclaration(implementation, 'ValueDeclaration');
+        const implementationEntity = entities.get(implementationId);
+        if (implementationEntity) {
+          implementationEntity.labels = [...new Set([...implementationEntity.labels, 'FunctionImplementation'])];
+        }
+        const registrations = handlersByLiteralKey.get(key) || new Map();
+        if (!registrations.has(implementationId)) {
+          registrations.set(implementationId, {
+            registrationCallId,
+            keyArgumentIndex,
+            handlerArgumentIndex,
+          });
+        }
+        handlersByLiteralKey.set(key, registrations);
+        emitRelationship(registrationCallId, implementationId, 'REGISTERS_HANDLER', {
+          layer: 'functional',
+          resolution: 'literal-string-callback-registration',
+          key,
+          keyArgumentIndex,
+          handlerArgumentIndex,
+        });
+      }
+    }
+  }
+  if (handlersByLiteralKey.size) {
+    const callValueReferenceByCall = new Map<string, string>();
+    for (const relationship of relationships.values()) {
+      if (relationship.type === 'CALLS_VALUE') {
+        callValueReferenceByCall.set(relationship.fromId, relationship.toId);
+      }
+    }
+    for (const call of emittedCalls) {
+      const callId = stableId(call, 'call');
+      const referenceId = callValueReferenceByCall.get(callId);
+      const reference = referenceId ? entities.get(referenceId) : undefined;
+      if (!reference?.labels.includes('DynamicMemberAccess')) continue;
+      const key = String(reference.props.memberName || '');
+      const registrations = key ? handlersByLiteralKey.get(key) : undefined;
+      if (!registrations) continue;
+      for (const [implementationId, registration] of registrations) {
+        if (registration.registrationCallId === callId) continue;
+        emitRelationship(callId, implementationId, 'CALLS', {
+          layer: 'functional',
+          resolution: 'literal-key-registered-handler-candidate',
+          key,
+          candidate: true,
+          registrationCallStableId: registration.registrationCallId,
+        });
+      }
+    }
+  }
+
+  // If a function's declared return type is the same as one of its parameter
+  // types, its result may carry that argument's value through a wrapper
+  // (memoizers, omit/omitUndefined, capture-free transforms, and so on).
+  // Record this as a candidate relation; a later graph traversal can then
+  // follow the exact call site's argument without enumerating all callers.
+  for (const declaration of [...declarationIds.keys()]) {
+    if (!ts.isFunctionLike(declaration) || !declaration.body || !declaration.parameters.length) continue;
+    const signature = checker.getSignatureFromDeclaration(declaration);
+    if (!signature) continue;
+    const returnType = checker.getReturnTypeOfSignature(signature);
+    const returnTypeText = checker.typeToString(returnType);
+    const callableId = emitDeclaration(declaration, 'ValueDeclaration');
+    declaration.parameters.forEach((parameter, index) => {
+      if (parameter.dotDotDotToken) return;
+      const parameterType = checker.getTypeAtLocation(parameter);
+      if (parameterType !== returnType && checker.typeToString(parameterType) !== returnTypeText) return;
+      emitRelationship(callableId, emitDeclaration(parameter, 'ValueDeclaration'), 'RETURNS_PARAMETER_CANDIDATE', {
+        layer: 'functional',
+        resolution: 'typescript-checker-return-type-matches-parameter',
+        candidate: true,
+        index,
+      });
+    });
   }
 
   const symbols = new Set<ts.Symbol>();

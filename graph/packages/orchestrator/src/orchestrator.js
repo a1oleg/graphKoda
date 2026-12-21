@@ -90,9 +90,12 @@ import {
 import {
   getExtractPlan,
   getExtractPreflight,
+  getExtractStageStatus,
   getExtractStatus,
   importFunctionsScoped,
   startExtract,
+  startExtractStage,
+  startFinalizeExtractStage,
   stopExtract,
 } from './orchestrator/graphExtract.js';
 import { resetGraphDatabase } from './orchestrator/graphReset.js';
@@ -1629,6 +1632,13 @@ async function handleGet(requestUrl, response, context) {
     return;
   }
 
+  if (pathname === '/api/extract/stage/status') {
+    sendJson(response, 200, getExtractStageStatus({
+      tailLog: searchParams.get('tailLog') === '1' || searchParams.get('tailLog') === 'true',
+    }));
+    return;
+  }
+
   const annotationJobMatch = pathname.match(/^\/api\/annotation-jobs\/([^/]+)$/);
   if (annotationJobMatch) {
     sendJson(response, 200, await getAnnotationJob(context.driver, context.database, {
@@ -1793,7 +1803,10 @@ async function handleGet(requestUrl, response, context) {
 async function handlePost(requestUrl, request, response, context) {
   const { pathname } = requestUrl;
   const body = await readJsonBody(request);
-  if (['/api/actions/run-extract', '/api/actions/import-functions', '/api/actions/reset-graph-database'].includes(pathname) && isRankingActive()) {
+  if ([
+    '/api/actions/run-extract', '/api/actions/import-functions', '/api/actions/reset-graph-database',
+    '/api/actions/run-extract-stage', '/api/actions/finalize-extract-stage',
+  ].includes(pathname) && isRankingActive()) {
     sendJson(response, 409, { ok: false, error: 'Graph ranking is active; wait for completion.' });
     return;
   }
@@ -2257,6 +2270,18 @@ async function handlePost(requestUrl, request, response, context) {
       catalogOnly: body.catalogOnly === true,
       preserveAnnotations: body.preserveAnnotations,
     }));
+    return;
+  }
+
+  if (pathname === '/api/actions/run-extract-stage') {
+    const result = startExtractStage({ metadataOnly: body.metadataOnly === true });
+    sendJson(response, result.ok ? 200 : (result.running ? 409 : 400), result);
+    return;
+  }
+
+  if (pathname === '/api/actions/finalize-extract-stage') {
+    const result = startFinalizeExtractStage({ confirmedProvenanceId: body.confirmedProvenanceId });
+    sendJson(response, result.ok ? 200 : (result.running ? 409 : (result.notFound ? 404 : 400)), result);
     return;
   }
 
