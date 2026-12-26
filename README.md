@@ -180,12 +180,17 @@ npm run graph:neo4j:macos:status
 Каталог по умолчанию: `C:\GitHub\graphKoda-data\telegram-macos`. Модель, флаги,
 ограничения и метрики полного прогона — в README экстрактора.
 
-Swift-экстрактор также размечает primitive-слой: системные вызовы получают
-`:System`/`:SystemPrimitive` (`systemPrimitive=true`, `primitiveFamily`),
-Call-узлы — `primitiveName`/`receiverRoot`, а в граф пишутся связи
-`RECEIVER_CALL` (цепочка вызовов через receiver) и `LEXICAL_NEXT` (лексический
-порядок вызовов в `Fn`). Это примитивы первого слоя, не `PatternInstance`;
-extractor 1.5 ищет их композиции.
+Swift-экстрактор теперь строит **структурный CFG/expression-flow** без лексических эвристик:
+`NEXT` (1 048 741), `TRUE` (301 557), `FALSE` (257 731), `CATCH` (2 412),
+`OPTION_CASE`/`OPTION_DEFAULT`, `ARGUMENT_CALL` (312 158),
+`RETURN_CALL` (82 255), `ASSIGNMENT_CALL` (99 108) и `RECEIVER_CALL` (31 686).
+Добавлены value/callback слои: `READS_FROM` (1 202 243), `CAPTURES_VALUE` (123 807), `READS_PROPERTY` (341 801),
+`ARGUMENT_BINDS_TO` (506 999), `CALLBACK_ARGUMENT` (133 758),
+`CALLBACK_PARAMETER` (9 927), `INVOKES_CLOSURE` (4 772),
+`INVOKES_CALLBACK_PARAMETER` (9 837); call effects await/try — 19 143 вызова.
+`LEXICAL_NEXT` и name-based `System`/`SystemPrimitive`/`primitiveName`/
+`receiverRoot` удалены из кода и графа. Это syntax-level слой, не type checker и
+не `PatternInstance`; он доступен для следующих шаблонов extractor 1.5.
 
 ### HTTP API оркестратора
 
@@ -260,19 +265,19 @@ Loom уже разбирается как UI-процессы: 922 production-д
 .\.venv\Scripts\python.exe -m unittest discover -s graph\pattern-extract -p 'test_*.py' -v
 ```
 
-Текущие результаты v3 (только композитные находки):
+Текущие результаты v4 (только композитные находки):
 
 | target | rules evaluated | functions matched | instances |
 |---|---:|---:|---:|
-| `web-ts` | 7 | 169 | 172 |
-| `macos-swift` | 6 | 2 572 | 2 919 |
+| `web-ts` | 7 | 154 | 154 |
+| `macos-swift` | 6 | 1 154 | 1 283 |
 
 - 7 правил: 5 algorithm + 2 design-pattern;
-- library `pattern-library.v3.json`: параметризованные шаблоны
+- library `pattern-library.v4.json`: параметризованные шаблоны
   `role_cooccurrence`, `receiver_write_cooccurrence`,
   `nested_object_spread` в `graph/pattern-extract/templates/*.cypher`;
 - lexicon ролей и топологии `same_scope` / `same_receiver_exact` /
-  `same_receiver_root`; текущие 7 seed-правил используют `same_scope`;
+  `same_receiver_root`; promoted role-правила используют `same_receiver_root`;
 - `distill_candidates.py` + `candidates.seed.json` — детерминированная
   проверка кандидатов для LLM-дистилляции; отчёт
   `graphKoda-data/logs/pattern-extract/candidate-report.json`;
@@ -298,7 +303,7 @@ Loom уже разбирается как UI-процессы: 922 production-д
 - `POST /api/actions/pattern-extraction/stop`
 
 `POST run` принимает `{"target":"all"|"web-ts"|"macos-swift"}` и запускает
-шаблоны библиотеки v3 напрямую по существующему графу. `/status` и
+шаблоны библиотеки v4 напрямую по существующему графу. `/status` и
 `/instances` читают Neo4j. Это слой композитной разметки паттернов/алгоритмов,
 а не готовая ProcessModel v1.
 

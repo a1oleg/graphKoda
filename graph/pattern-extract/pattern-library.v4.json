@@ -1,9 +1,9 @@
 {
   "schema": "graphKoda.patternLibrary.v3",
   "id": "graphKoda.pattern-library",
-  "version": "3.0.0",
-  "title": "Parameterized Cypher templates for composite patterns and algorithms",
-  "scope": "Templates over existing Neo4j primitives; atomic system/library calls are never PatternInstance results. Same-scope is the current seed topology; same-receiver variants are searchable via template parameters.",
+  "version": "4.0.0",
+  "title": "Receiver-root constrained Cypher templates for composite patterns and algorithms",
+  "scope": "Role templates require all required roles to share the same receiver root inside one Fn. This removes same-scope cross-receiver co-occurrence noise. CFG is available for future ordered rules.",
   "persistence": "neo4j-cypher-only",
   "duckdbUsed": false,
   "templates": {
@@ -105,7 +105,7 @@
         "macos-swift"
       ],
       "template": "role_cooccurrence",
-      "topology": "same_scope",
+      "topology": "same_receiver_root",
       "roles": [
         "membership",
         "addition",
@@ -128,7 +128,7 @@
         "macos-swift"
       ],
       "template": "role_cooccurrence",
-      "topology": "same_scope",
+      "topology": "same_receiver_root",
       "roles": [
         "filter",
         "map"
@@ -149,7 +149,7 @@
         "macos-swift"
       ],
       "template": "role_cooccurrence",
-      "topology": "same_scope",
+      "topology": "same_receiver_root",
       "roles": [
         "filter",
         "fold"
@@ -170,7 +170,7 @@
         "macos-swift"
       ],
       "template": "role_cooccurrence",
-      "topology": "same_scope",
+      "topology": "same_receiver_root",
       "roles": [
         "sort",
         "unique"
@@ -191,7 +191,7 @@
         "macos-swift"
       ],
       "template": "role_cooccurrence",
-      "topology": "same_scope",
+      "topology": "same_receiver_root",
       "roles": [
         "map",
         "fold"

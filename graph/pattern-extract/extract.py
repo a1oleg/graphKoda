@@ -26,7 +26,7 @@ from neo4j import GraphDatabase
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[1]
 DEFAULT_DATA_ROOT = Path(r"C:\GitHub\graphKoda-data")
-DEFAULT_LIBRARY = HERE / "pattern-library.v3.json"
+DEFAULT_LIBRARY = HERE / "pattern-library.v4.json"
 DEFAULT_ENV_FILE = REPO_ROOT / "graph" / ".env"
 EXTRACTOR_VERSION = "1.5.0"
 TARGET_ORDER = ("web-ts", "macos-swift")

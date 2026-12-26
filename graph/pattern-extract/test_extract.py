@@ -14,11 +14,11 @@ import extract
 import distill_candidates
 
 
-class PatternLibraryV3Test(unittest.TestCase):
+class PatternLibraryV4Test(unittest.TestCase):
     def test_library_is_parameterized_templates_only(self):
-        library = extract.load_library(HERE / "pattern-library.v3.json")
+        library = extract.load_library(HERE / "pattern-library.v4.json")
         self.assertEqual(library["schema"], "graphKoda.patternLibrary.v3")
-        self.assertEqual(library["version"], "3.0.0")
+        self.assertEqual(library["version"], "4.0.0")
         self.assertEqual(library["persistence"], "neo4j-cypher-only")
         self.assertIs(library["duckdbUsed"], False)
         self.assertEqual(len(library["rules"]), 7)
@@ -41,6 +41,7 @@ class PatternLibraryV3Test(unittest.TestCase):
             if rule["template"] == "role_cooccurrence":
                 self.assertGreaterEqual(len(rule["roles"]), 2)
                 self.assertIn(rule["topology"], library["topologies"])
+                self.assertEqual(rule["topology"], "same_receiver_root")
         self.assertEqual(set(library["templates"]), {"role_cooccurrence", "receiver_write_cooccurrence", "nested_object_spread"})
         self.assertIn("lookup", library["primitiveRoles"])
         self.assertIn("algorithm.set.reconcile", ids)
@@ -49,10 +50,10 @@ class PatternLibraryV3Test(unittest.TestCase):
         self.assertIn("pattern.immutable_nested_update", ids)
 
     def test_variable_template_parameters_validate_and_expand(self):
-        library = extract.load_library(HERE / "pattern-library.v3.json")
+        library = extract.load_library(HERE / "pattern-library.v4.json")
         rule = next(item for item in library["rules"] if item["id"] == "algorithm.set.reconcile")
         params = extract.build_template_params(library, rule)
-        self.assertEqual(params["topology"], "same_scope")
+        self.assertEqual(params["topology"], "same_receiver_root")
         self.assertEqual(params["requiredRoles"], ["membership", "addition", "removal"])
         role_pairs = {(item["name"], item["role"]) for item in params["roleDefs"]}
         self.assertIn(("contains", "membership"), role_pairs)
@@ -60,9 +61,9 @@ class PatternLibraryV3Test(unittest.TestCase):
         self.assertIn(("removeall", "removal"), role_pairs)
         self.assertIn({"suffix": "contains", "role": "membership"}, params["suffixRoles"])
 
-        candidate = dict(rule, id="candidate.test", topology="same_receiver_root", roles=["filter", "map"])
+        candidate = dict(rule, id="candidate.test", topology="same_scope", roles=["filter", "map"])
         params = extract.build_template_params(library, candidate)
-        self.assertEqual(params["topology"], "same_receiver_root")
+        self.assertEqual(params["topology"], "same_scope")
         self.assertEqual(set(params["requiredRoles"]), {"filter", "map"})
         with self.assertRaisesRegex(ValueError, "at least two distinct roles"):
             extract.build_template_params(library, dict(rule, roles=["map"]))
@@ -98,10 +99,10 @@ class PatternGraphTest(unittest.TestCase):
         with self.driver.session(database=database) as session:
             return [record.data() for record in session.run(query, **params)]
 
-    def test_only_composite_v3_instances_and_rules_remain_in_both_graphs(self):
+    def test_only_composite_v4_instances_and_rules_remain_in_both_graphs(self):
         expected = {
-            "web-ts": ("neo4j", 172, 7, 321, 169),
-            "macos-swift": ("telegram-macos", 2919, 6, 18741, 2572),
+            "web-ts": ("neo4j", 154, 7, 259, 154),
+            "macos-swift": ("telegram-macos", 1283, 6, 4057, 1154),
         }
         for target, (database, instances, rules, evidence, functions) in expected.items():
             runs = self.rows(database, "MATCH (r:PatternExtractionRun {target: $target}) RETURN properties(r) AS run", target=target)
@@ -109,7 +110,7 @@ class PatternGraphTest(unittest.TestCase):
             run = runs[0]["run"]
             self.assertEqual(run["status"], "completed")
             self.assertEqual(run["extractorVersion"], "1.5.0")
-            self.assertEqual(run["libraryVersion"], "3.0.0")
+            self.assertEqual(run["libraryVersion"], "4.0.0")
             self.assertEqual(run["instancesWritten"], instances)
             counts = json.loads(run["countsJson"])
             self.assertEqual(counts["patternInstances"], instances)
@@ -135,9 +136,8 @@ class PatternGraphTest(unittest.TestCase):
     def test_composite_roles_and_evidence_roundtrip(self):
         rows = self.rows("telegram-macos", """
           MATCH (i:PatternInstance {patternId:'algorithm.set.reconcile', target:'macos-swift'})-[e:EVIDENCE]->(x)
-          WHERE i.scopeFnName = '_internal_updatePeerIsContact'
           RETURN i.rolesJson AS roles, i.derivationJson AS derivation,
-                 collect(DISTINCT e.role) AS rolesApplied, count(x) AS evidenceCount
+                 collect(DISTINCT e.role) AS rolesApplied, count(x) AS evidenceCount LIMIT 1
         """)
         self.assertEqual(len(rows), 1)
         roles = json.loads(rows[0]["roles"])
@@ -171,19 +171,81 @@ class PatternGraphTest(unittest.TestCase):
         self.assertEqual(syntax[0]["rolesApplied"], ["matchedExpression"])
         self.assertGreater(syntax[0]["evidenceCount"], 0)
 
-    def test_swift_first_extractor_primitive_overlay_is_present(self):
+    def test_swift_first_extractor_structural_cfg_overlay_is_present(self):
         database = "telegram-macos"
-        self.assertEqual(self.rows(database, "MATCH (n:System) RETURN count(n) AS n")[0]["n"], 158073)
-        self.assertEqual(self.rows(database, "MATCH (n:SystemPrimitive) RETURN count(n) AS n")[0]["n"], 158073)
-        self.assertEqual(self.rows(database, "MATCH (c:Call) WHERE c.systemPrimitive = true RETURN count(c) AS n")[0]["n"], 158073)
-        families = {row["f"]: row["n"] for row in self.rows(database, "MATCH (c:Call {systemPrimitive:true}) RETURN c.primitiveFamily AS f, count(c) AS n")}
-        self.assertEqual(families, {"collection": 129325, "numeric": 10375, "core": 9685, "string": 8688})
-        self.assertEqual(self.rows(database, "MATCH ()-[r:RECEIVER_CALL]->() RETURN count(r) AS n")[0]["n"], 31686)
-        self.assertEqual(self.rows(database, "MATCH ()-[r:LEXICAL_NEXT]->() RETURN count(r) AS n")[0]["n"], 1074103)
-        sample = self.rows(database, "MATCH (c:Call {name:'append'}) WHERE c.systemPrimitive=true AND c.receiverRoot IS NOT NULL RETURN c.primitiveName AS name, c.receiverRoot AS root, c.primitiveEvidence AS evidence LIMIT 1")
-        self.assertEqual(sample[0]["name"], "append")
-        self.assertTrue(sample[0]["root"])
-        self.assertIn(sample[0]["evidence"], {"stdlib-api-name", "builtin-receiver"})
+        expected = {
+            "NEXT": 1048741, "TRUE": 301557, "FALSE": 257731,
+            "OPTION_CASE": 63550, "OPTION_DEFAULT": 6289, "CATCH": 2412,
+            "ARGUMENT_CALL": 312158, "RETURN_CALL": 82255,
+            "ASSIGNMENT_CALL": 99108, "RECEIVER_CALL": 31686,
+        }
+        for rel_type, count in expected.items():
+            actual = self.rows(database, f"MATCH ()-[r:`{rel_type}`]->() RETURN count(r) AS n")[0]["n"]
+            self.assertEqual(actual, count, rel_type)
+        for query in (
+            "MATCH ()-[r:LEXICAL_NEXT]->() RETURN count(r) AS n",
+            "MATCH (n) WHERE n:System OR n:SystemPrimitive RETURN count(n) AS n",
+            "MATCH (n) WHERE n.systemPrimitive IS NOT NULL OR n.primitiveFamily IS NOT NULL OR n.primitiveEvidence IS NOT NULL OR n.primitiveName IS NOT NULL OR n.receiverRoot IS NOT NULL RETURN count(n) AS n",
+        ):
+            self.assertEqual(self.rows(database, query)[0]["n"], 0)
+        sample = self.rows(database, """
+          MATCH (b:Branch {branchKind:'if_statement'})-[t:TRUE]->(yes), (b)-[f:FALSE]->(no)
+          WHERE t.source = 'swift-syntax-cfg'
+          RETURN count(*) AS n LIMIT 1
+        """)
+        self.assertGreater(sample[0]["n"], 0)
+
+    def test_swift_value_capture_and_callback_layers_are_present(self):
+        database = "telegram-macos"
+        expected = {
+            "READS_FROM": 1202243, "CAPTURES_VALUE": 123807,
+            "READS_PROPERTY": 341801,
+            "ARGUMENT_BINDS_TO": 506999, "CALLBACK_ARGUMENT": 133758,
+            "CALLBACK_PARAMETER": 9927,
+            "INVOKES_CALLBACK_PARAMETER": 9837, "INVOKES_CLOSURE": 4772,
+        }
+        for rel_type, count in expected.items():
+            actual = self.rows(database, f"MATCH ()-[r:`{rel_type}`]->() RETURN count(r) AS n")[0]["n"]
+            self.assertEqual(actual, count, rel_type)
+        self.assertGreater(self.rows(database, "MATCH (:CallbackFn)-[:CAPTURES_VALUE]->(:Parameter) RETURN count(*) AS n")[0]["n"], 0)
+        self.assertGreater(self.rows(database, "MATCH (:Call)-[:CALLBACK_ARGUMENT]->(:CallbackFn) RETURN count(*) AS n")[0]["n"], 0)
+        self.assertGreater(self.rows(database, "MATCH (:Call)-[:ARGUMENT_BINDS_TO]->(:Parameter) RETURN count(*) AS n")[0]["n"], 0)
+        self.assertGreater(self.rows(database, "MATCH (:Call)-[:CALLBACK_PARAMETER]->(:Parameter) RETURN count(*) AS n")[0]["n"], 0)
+        self.assertGreater(self.rows(database, "MATCH (:Call)-[:INVOKES_CLOSURE]->(:CallbackFn) RETURN count(*) AS n")[0]["n"], 0)
+        self.assertGreater(self.rows(database, "MATCH (:Call)-[:INVOKES_CALLBACK_PARAMETER]->(:Parameter) RETURN count(*) AS n")[0]["n"], 0)
+        self.assertGreater(self.rows(database, "MATCH ()-[:READS_PROPERTY]->(:PropertyDeclaration) RETURN count(*) AS n")[0]["n"], 0)
+        effects = self.rows(database, """
+          MATCH (c:Call) WHERE c.callHasAwait = true OR c.callTryKind IS NOT NULL
+          RETURN count(c) AS total,
+                 count(CASE WHEN c.callHasAwait = true THEN 1 END) AS await,
+                 count(CASE WHEN c.callTryKind = 'try' THEN 1 END) AS plain_try,
+                 count(CASE WHEN c.callTryKind = 'optional' THEN 1 END) AS optional_try,
+                 count(CASE WHEN c.callTryKind = 'force' THEN 1 END) AS force_try
+        """)[0]
+        self.assertEqual(effects, {
+            "total": 19143, "await": 1290, "plain_try": 14648,
+            "optional_try": 3776, "force_try": 227,
+        })
+
+    def test_swift_module_import_graph_is_present(self):
+        database = "telegram-macos"
+        modules = self.rows(database, """
+          MATCH (m:SwiftModule)
+          RETURN count(m) AS total,
+                 count(CASE WHEN m.isLocalModule = true THEN 1 END) AS local
+        """)[0]
+        self.assertEqual(modules, {"total": 1427, "local": 436})
+        for rel_type, count in {"IN_MODULE": 67695, "IMPORTS_MODULE": 67695, "IMPORTS": 6756}.items():
+            actual = self.rows(database, f"MATCH ()-[r:`{rel_type}`]->() RETURN count(r) AS n")[0]["n"]
+            self.assertEqual(actual, count, rel_type)
+        self.assertEqual(self.rows(database, """
+          MATCH (:SwiftModule {name:'LoomUI'})-[:IMPORTS]->(:SwiftModule {name:'AppKit'})
+          RETURN count(*) AS n
+        """)[0]["n"], 1)
+        self.assertGreater(self.rows(database, """
+          MATCH (:ImportDeclaration)-[:IN_MODULE]->(:SwiftModule)
+          RETURN count(*) AS n
+        """)[0]["n"], 0)
 
     def test_old_file_results_were_removed(self):
         self.assertFalse((extract.DEFAULT_DATA_ROOT / "pattern-extract").exists())

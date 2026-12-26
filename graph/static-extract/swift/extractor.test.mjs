@@ -5,10 +5,6 @@ import path from 'node:path';
 import test from 'node:test';
 import { createSwiftParser, buildSwiftIndex } from './indexer.mjs';
 import { SwiftGraphEmitter } from './emitter.mjs';
-import {
-  classifySwiftSystemPrimitive,
-  receiverRootOf,
-} from './primitiveClassifier.mjs';
 
 async function extract(files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'graphkoda-swift-test-'));
@@ -198,81 +194,193 @@ test('computed _modify accessor owns local bindings and does not leak them as ty
   }
 });
 
-test('classifies Swift stdlib collection primitives without relabelling workspace methods', async () => {
-  const { entities } = await extract({
-    'Box.swift': [
-      'struct Box {',
-      '    func map(_ value: Int) -> Int { value }',
-      '}',
-      '',
-    ].join('\n'),
-    'Use.swift': [
-      'func analyze(items: [Int], box: Box) {',
-      '    let xs = items.filter { $0 > 0 }.map { $0 * 2 }',
-      '    xs.append(1)',
-      '    xs.contains(2)',
-      '    _ = box.map(1)',
+test('builds structural if/else CFG edges from syntax', async () => {
+  const { entities, relationships } = await extract({
+    'Branches.swift': [
+      'func f(_ x: Int) {',
+      '    if x > 0 { thenCall() } else { elseCall() }',
+      '    afterCall()',
       '}',
       '',
     ].join('\n'),
   });
-  const calls = entities.filter(entity => entity.props.swiftKind === 'Call');
-  const find = name => calls.find(call => call.props.name === name);
-  for (const name of ['filter', 'map', 'append', 'contains']) {
-    const call = calls.find(item => item.props.name === name && item.props.targetTypeStableId === undefined && item.props.resolutionStatus !== 'resolved');
-    assert.ok(call, `missing call ${name}`);
-    assert.equal(call.props.systemPrimitive, true, `${name} must be a SystemPrimitive`);
-    assert.ok(call.labels.includes('System') && call.labels.includes('SystemPrimitive'));
-    assert.equal(call.props.primitiveFamily, 'collection');
-    assert.equal(call.props.primitiveName, name);
-    assert.ok(call.props.primitiveEvidence);
-  }
-  assert.equal(find('append').props.receiverRoot, 'xs');
-  const workspaceMap = calls.find(call => call.props.name === 'map' && call.props.resolutionStatus === 'resolved');
-  assert.ok(workspaceMap, 'Box.map call must resolve to workspace declaration');
-  assert.equal(workspaceMap.props.systemPrimitive, undefined);
-  assert.equal(workspaceMap.labels.includes('SystemPrimitive'), false);
-  assert.equal(workspaceMap.props.primitiveName, 'map');
+  const call = name => entities.find(entity => entity.props.swiftKind === 'Call' && entity.props.name === name);
+  const branch = entities.find(entity => entity.props.swiftKind === 'Branch' && entity.props.branchKind === 'if_statement');
+  const thenCall = call('thenCall'); const elseCall = call('elseCall'); const afterCall = call('afterCall');
+  assert.ok(branch && thenCall && elseCall && afterCall);
+  assert.ok(relationships.some(e => e.type === 'NEXT' && e.toId === branch.stableId));
+  assert.ok(relationships.some(e => e.type === 'TRUE' && e.fromId === branch.stableId && e.toId === thenCall.stableId));
+  assert.ok(relationships.some(e => e.type === 'FALSE' && e.fromId === branch.stableId && e.toId === elseCall.stableId));
+  assert.ok(relationships.some(e => e.type === 'NEXT' && e.fromId === thenCall.stableId && e.toId === afterCall.stableId));
+  assert.ok(relationships.some(e => e.type === 'NEXT' && e.fromId === elseCall.stableId && e.toId === afterCall.stableId));
+  assert.equal(relationships.some(e => e.type === 'LEXICAL_NEXT'), false);
 });
 
-test('adds receiver-call dataflow and lexical call-order edges for Swift chains', async () => {
+test('builds switch, loop, break/continue and return CFG', async () => {
   const { entities, relationships } = await extract({
-    'Chain.swift': [
+    'Control.swift': [
+      'func g(_ x: Int) {',
+      '    switch x { case 0: zero(); break; default: other() }',
+      '    while more() { work(); continue }',
+      '    finish()',
+      '    if x < 0 { return early() }',
+      '}',
+      '',
+    ].join('\n'),
+  });
+  const call = name => entities.find(entity => entity.props.swiftKind === 'Call' && entity.props.name === name);
+  const branch = entities.find(entity => entity.props.swiftKind === 'Branch' && entity.props.branchKind === 'switch_statement');
+  const loop = entities.find(entity => entity.props.swiftKind === 'Loop');
+  const zero = call('zero'); const other = call('other'); const work = call('work'); const finish = call('finish');
+  assert.ok(branch && loop && zero && other && work && finish);
+  const armEdges = relationships.filter(e => e.type === 'OPTION_CASE' || e.type === 'OPTION_DEFAULT');
+  assert.equal(armEdges.length, 2);
+  assert.ok(armEdges.every(e => e.fromId === branch.stableId));
+  assert.ok(relationships.some(e => e.type === 'NEXT' && e.fromId === zero.stableId));
+  assert.ok(relationships.some(e => e.type === 'TRUE' && e.fromId === loop.stableId && e.toId === work.stableId));
+  assert.ok(relationships.some(e => e.type === 'FALSE' && e.fromId === loop.stableId && e.toId === finish.stableId));
+  assert.ok(relationships.some(e => e.type === 'NEXT' && e.fromId === work.stableId && e.toId === loop.stableId && e.props.orderBasis === 'loop-back-edge'));
+  const returns = entities.filter(entity => entity.props.swiftKind === 'Return');
+  assert.ok(returns.length >= 1);
+  assert.ok(relationships.some(e => e.type === 'RETURN_CALL' && returns.some(r => r.stableId === e.fromId)));
+});
+
+test('adds structural receiver/argument/assignment dataflow without lexical name labels', async () => {
+  const { entities, relationships } = await extract({
+    'Data.swift': [
       'func run(items: [Int]) {',
       '    let xs = items.filter { $0 > 0 }.map { $0 * 2 }',
       '    xs.append(1)',
-      '    xs.contains(2)',
+      '    outer(inner())',
+      '    let y = source()',
       '}',
       '',
     ].join('\n'),
   });
   const calls = entities.filter(entity => entity.props.swiftKind === 'Call');
-  const filter = calls.find(call => call.props.name === 'filter');
-  const map = calls.find(call => call.props.name === 'map');
-  assert.ok(filter && map);
-  assert.ok(relationships.some(edge =>
-    edge.type === 'RECEIVER_CALL' && edge.fromId === map.stableId && edge.toId === filter.stableId));
-  assert.equal(receiverRootOf('transition.inserted.filter { $0 }'), 'transition');
-  const orderEdges = relationships.filter(edge => edge.type === 'LEXICAL_NEXT' && edge.props.orderBasis === 'start-position');
-  assert.ok(orderEdges.length >= 3, 'calls in one Fn must be linked in lexical order');
-  assert.ok(orderEdges.some(edge => edge.fromId === filter.stableId || edge.toId === filter.stableId));
-  assert.ok(orderEdges.every(edge => entities.some(entity => entity.stableId === edge.fromId) && entities.some(entity => entity.stableId === edge.toId)));
+  const byName = name => calls.find(call => call.props.name === name);
+  assert.ok(byName('map') && byName('filter'));
+  assert.ok(relationships.some(e => e.type === 'RECEIVER_CALL' && e.fromId === byName('map').stableId && e.toId === byName('filter').stableId));
+  assert.ok(relationships.some(e => e.type === 'ARGUMENT_CALL' && e.fromId === byName('outer').stableId && e.toId === byName('inner').stableId));
+  assert.equal(calls.some(call => call.labels.includes('SystemPrimitive')), false);
+  assert.equal(calls.some(call => call.props.primitiveName !== undefined), false);
+  assert.equal(calls.some(call => call.props.systemPrimitive !== undefined), false);
 });
 
-test('primitive classifier rejects resolved workspace targets and understands system types', () => {
-  assert.equal(receiverRootOf('self.items.first'), 'self');
-  assert.deepEqual(classifySwiftSystemPrimitive({ calleeName: 'map', hasResolvedTarget: true }), {
-    isSystemPrimitive: false, evidence: 'workspace-target',
+test('resolves local value reads and closure captures lexically', async () => {
+  const { entities, relationships } = await extract({
+    'ValueFlow.swift': [
+      'func compute(_ x: Int, _ y: Int) -> Int {',
+      '    let total = x + y',
+      '    let closure = { total + x }',
+      '    closure()',
+      '    return total',
+      '}',
+      '',
+    ].join('\n'),
   });
-  const collection = classifySwiftSystemPrimitive({ calleeName: 'append', receiverTypeBase: 'Array<Int>' });
-  assert.equal(collection.isSystemPrimitive, true);
-  assert.equal(collection.family, 'collection');
-  const string = classifySwiftSystemPrimitive({ calleeName: 'hasPrefix', receiverTypeBase: 'String' });
-  assert.equal(string.family, 'string');
-  const constructor = classifySwiftSystemPrimitive({ calleeName: 'Set', isConstructor: true });
-  assert.equal(constructor.isSystemPrimitive, true);
-  assert.equal(constructor.evidence, 'stdlib-type');
-  assert.equal(classifySwiftSystemPrimitive({ calleeName: 'customThing' }).isSystemPrimitive, false);
+  const fn = entities.find(entity => entity.props.swiftKind === 'Function');
+  const param = name => entities.find(entity => entity.props.swiftKind === 'Parameter' && entity.props.name === name);
+  const total = entities.find(entity => entity.props.swiftKind === 'LocalBinding' && entity.props.name === 'total');
+  const closureBinding = entities.find(entity => entity.props.swiftKind === 'LocalBinding' && entity.props.name === 'closure');
+  const closure = entities.find(entity => entity.props.swiftKind === 'Closure');
+  const ret = entities.find(entity => entity.props.swiftKind === 'Return');
+  const closureCall = entities.find(entity => entity.props.swiftKind === 'Call' && entity.props.name === 'closure');
+  assert.ok(fn && param('x') && param('y') && total && closureBinding && closure && ret && closureCall);
+  const edge = (type, from, to) => relationships.some(item => item.type === type && item.fromId === from && item.toId === to);
+  assert.ok(edge('READS_FROM', total.stableId, param('x').stableId));
+  assert.ok(edge('READS_FROM', total.stableId, param('y').stableId));
+  assert.ok(edge('READS_FROM', closure.stableId, total.stableId));
+  assert.ok(edge('READS_FROM', closure.stableId, param('x').stableId));
+  assert.ok(edge('CAPTURES_VALUE', closure.stableId, total.stableId));
+  assert.ok(edge('CAPTURES_VALUE', closure.stableId, param('x').stableId));
+  assert.ok(edge('READS_FROM', closureCall.stableId, closureBinding.stableId));
+  assert.ok(edge('INVOKES_CLOSURE', closureCall.stableId, closure.stableId));
+  assert.ok(edge('READS_FROM', ret.stableId, total.stableId));
+});
+
+test('links direct invocation of a callback-typed parameter', async () => {
+  const { entities, relationships } = await extract({
+    'Callback.swift': [
+      'func run(handler: (Int) -> Void) {',
+      '    handler(1)',
+      '}',
+      '',
+    ].join('\n'),
+  });
+  const handler = entities.find(entity => entity.props.swiftKind === 'Parameter' && entity.props.name === 'handler');
+  const call = entities.find(entity => entity.props.swiftKind === 'Call' && entity.props.name === 'handler');
+  assert.ok(handler && call);
+  assert.ok(relationships.some(edge =>
+    edge.type === 'INVOKES_CALLBACK_PARAMETER' && edge.fromId === call.stableId && edge.toId === handler.stableId));
+});
+
+test('marks direct await and try effects on call nodes', async () => {
+  const { entities } = await extract({
+    'Effects.swift': [
+      'func run() async throws {',
+      '    let x = try await load()',
+      '    try work()',
+      '    let y = try? optionalWork()',
+      '    let z = try! forceWork()',
+      '    _ = (x, y, z)',
+      '}',
+      '',
+    ].join('\n'),
+  });
+  const call = name => entities.find(entity => entity.props.swiftKind === 'Call' && entity.props.name === name);
+  assert.equal(call('load').props.callHasAwait, true);
+  assert.equal(call('load').props.callTryKind, 'try');
+  assert.equal(call('work').props.callTryKind, 'try');
+  assert.equal(call('optionalWork').props.callTryKind, 'optional');
+  const force = entities.find(entity => entity.props.swiftKind === 'Call' && entity.props.name.includes('forceWork'));
+  assert.equal(force.props.callTryKind, 'force');
+  assert.equal(call('work').props.callHasAwait, undefined);
+});
+
+test('builds CATCH edges for try calls and explicit throws', async () => {
+  const { entities, relationships } = await extract({
+    'TryCatch.swift': [
+      'func run() {',
+      '    do { try risky(); afterBody() } catch { recover() }',
+      '    afterCatch()',
+      '    do { throw makeFailure() } catch { handleFailure() }',
+      '}',
+      '',
+    ].join('\n'),
+  });
+  const call = name => entities.find(entity => entity.props.swiftKind === 'Call' && entity.props.name === name);
+  const risky = call('risky'); const recover = call('recover'); const afterBody = call('afterBody');
+  assert.ok(risky && recover && afterBody);
+  assert.ok(relationships.some(edge => edge.type === 'CATCH' && edge.fromId === risky.stableId && edge.toId === recover.stableId));
+  assert.ok(relationships.some(edge => edge.type === 'NEXT' && edge.fromId === risky.stableId && edge.toId === afterBody.stableId));
+  assert.ok(relationships.some(edge => edge.type === 'NEXT' && edge.fromId === recover.stableId && edge.toId === call('afterCatch')?.stableId));
+  assert.ok(relationships.some(edge => edge.type === 'CATCH' && entities.some(node => node.props.swiftKind === 'Throw' && node.stableId === edge.fromId && edge.toId === call('handleFailure')?.stableId)));
+  assert.ok(relationships.some(edge => edge.type === 'CATCH'));
+});
+
+test('resolves enclosing-type property reads on bare and self-qualified names', async () => {
+  const { entities, relationships } = await extract({
+    'PropertyReads.swift': [
+      'struct Counter {',
+      '    var value: Int',
+      '    func read() -> Int {',
+      '        let a = value',
+      '        let b = self.value',
+      '        return a + b',
+      '    }',
+      '}',
+      '',
+    ].join('\n'),
+  });
+  const property = entities.find(entity => entity.props.swiftKind === 'Property' && entity.props.name === 'value');
+  const a = entities.find(entity => entity.props.swiftKind === 'LocalBinding' && entity.props.name === 'a');
+  const b = entities.find(entity => entity.props.swiftKind === 'LocalBinding' && entity.props.name === 'b');
+  assert.ok(property && a && b);
+  const reads = (from, to) => relationships.some(edge =>
+    edge.type === 'READS_PROPERTY' && edge.fromId === from && edge.toId === to);
+  assert.ok(reads(a.stableId, property.stableId));
+  assert.ok(reads(b.stableId, property.stableId));
 });
 
 function edgeOwner(relationships, entity, ownerId) {

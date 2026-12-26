@@ -61,7 +61,7 @@ export function getPatternExtractionConfig() {
     root, dataRoot, logsDir, targets,
     statePath: path.join(logsDir, 'orchestrator-pattern-state.json'),
     extractorPath: path.join(root, 'graph', 'pattern-extract', 'extract.py'),
-    libraryPath: path.join(root, 'graph', 'pattern-extract', 'pattern-library.v3.json'),
+    libraryPath: path.join(root, 'graph', 'pattern-extract', 'pattern-library.v4.json'),
   };
 }
 

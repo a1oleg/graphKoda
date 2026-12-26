@@ -14,7 +14,7 @@ Neo4j. Он **не читает DuckDB** и не выпускает `PatternInst
 - LLM в этом этапе не вызывается.
 
 v1-правила `algorithm.collection.*`, `pattern.observer.subscription` и их
-результаты удалены. Текущая библиотека v3 — параметризованные шаблоны, а не
+результаты удалены. Текущая библиотека v4 — параметризованные шаблоны, а не
 7 отдельных Cypher-файлов.
 
 ## Запуск
@@ -26,12 +26,12 @@ v1-правила `algorithm.collection.*`, `pattern.observer.subscription` и �
 .\.venv\Scripts\python.exe -m unittest discover -s graph\pattern-extract -p 'test_*.py' -v
 ```
 
-Defaults: библиотека `pattern-library.v3.json`, credentials `graph\.env`.
+Defaults: библиотека `pattern-library.v4.json`, credentials `graph\.env`.
 `web-ts` читает/пишет database `neo4j`, `macos-swift` — `telegram-macos`.
 
-## Библиотека v3
+## Библиотека v4
 
-[`pattern-library.v3.json`](pattern-library.v3.json) содержит:
+[`pattern-library.v4.json`](pattern-library.v4.json) содержит:
 
 - `primitiveRoles` — словарь ролей и имён-алиасов примитивов:
   `membership`, `addition`, `removal`, `filter`, `map`, `fold`, `sort`,
@@ -50,26 +50,25 @@ Defaults: библиотека `pattern-library.v3.json`, credentials `graph\.en
 
 Топологии `role_cooccurrence`:
 
-- `same_scope` — все роли в одной `Fn` (текущие seed-правила);
+- `same_scope` — все роли в одной `Fn` (широкий fallback для кандидатов, не promoted);
 - `same_receiver_exact` — все роли делят один trimmed `receiverText`;
-- `same_receiver_root` — все роли делят первый идентификатор receiver-выражения
+- `same_receiver_root` — все роли делят первый идентификатор receiver-выражения (promoted для role-правил);
   (например, `transition.*`).
 
-Текущие seed-правила и результаты (все с `same_scope`, чтобы сохранить
-воспроизводимость базового замера):
+Промотированные role-правила требуют `same_receiver_root`. Результаты v4:
 
 | Правило | Композиция | web-ts | macos-swift |
 |---|---|---:|---:|
-| `algorithm.set.reconcile` | membership + addition + removal | 4 | 922 |
-| `algorithm.pipeline.filter_map` | filter + map | 70 | 1 321 |
-| `algorithm.pipeline.filter_fold` | filter + fold | 3 | 118 |
-| `algorithm.pipeline.sort_unique` | sort + unique | 9 | 3 |
-| `algorithm.pipeline.map_fold` | map + fold | 5 | 305 |
+| `algorithm.set.reconcile` | membership + addition + removal | 0 | 144 |
+| `algorithm.pipeline.filter_map` | filter + map | 69 | 726 |
+| `algorithm.pipeline.filter_fold` | filter + fold | 2 | 34 |
+| `algorithm.pipeline.sort_unique` | sort + unique | 0 | 0 |
+| `algorithm.pipeline.map_fold` | map + fold | 2 | 129 |
 | `pattern.unit_of_work.transactional_write` | ≥2 writes на `transaction` | 0 | 250 |
 | `pattern.immutable_nested_update` | вложенный object spread | 81 | 0 |
-| **Итого** | | **172** | **2 919** |
+| **Итого** | | **154** | **1 283** |
 
-Функций с находками: **169** / **2 572**. Evidence-связей: **321** / **18 741**.
+Функций с находками: **154** / **1 154**. Evidence-связей: **259** / **4 057**.
 
 ## Variable template queries
 
@@ -79,7 +78,7 @@ Defaults: библиотека `pattern-library.v3.json`, credentials `graph\.en
 
 ```text
 template = role_cooccurrence
-topology = same_scope
+topology = same_receiver_root
 requiredRoles = membership, addition, removal
 ```
 
@@ -172,11 +171,11 @@ relationships) и записывает новый; source nodes/relationships н
 
 | Метод и путь | Описание |
 |---|---|
-| `GET /api/pattern-extraction/plan` | v3 templates, roles/topologies, targets, Neo4j databases, limits; `duckdbUsed=false` |
+| `GET /api/pattern-extraction/plan` | v4 templates, roles/topologies, targets, Neo4j databases, limits; `duckdbUsed=false` |
 | `GET /api/pattern-extraction/status` | active/last process + latest `PatternExtractionRun` из Neo4j |
-| `GET /api/pattern-extraction/library` | v3 library: lexicon, topologies, 7 rule declarations |
+| `GET /api/pattern-extraction/library` | v4 library: lexicon, topologies, 7 rule declarations |
 | `GET /api/pattern-extraction/instances` | bounded read `PatternInstance` + `EVIDENCE` из Neo4j |
-| `POST /api/actions/pattern-extraction/run` | subprocess исполняет шаблоны v3 по Neo4j и пишет композитный subgraph |
+| `POST /api/actions/pattern-extraction/run` | subprocess исполняет шаблоны v4 по Neo4j и пишет композитный subgraph |
 | `POST /api/actions/pattern-extraction/stop` | идемпотентная остановка активного process tree |
 
 `/status` и `/instances` читают Neo4j; JSONL и summary-файлов нет. `run` не
@@ -184,23 +183,27 @@ relationships) и записывает новый; source nodes/relationships н
 
 ## Ограничения и следующий шаг
 
-- Все 7 seed-правил пока `same_scope`: это co-occurrence в `Fn`, а не
-  доказанный data-flow. `same_receiver_root` и `same_receiver_exact` уже
-  доступны для кандидатов, но ещё не promoted в библиотеку.
-- Первый Swift-экстрактор теперь сам размечает primitive-слой: в
-  `telegram-macos` **158 073** Call-узла имеют `:System`/`:SystemPrimitive`
-  и `systemPrimitive=true`, `primitiveFamily`, `primitiveName`, `receiverRoot`;
-  добавлены `RECEIVER_CALL` (31 686) и `LEXICAL_NEXT` (1 074 103).
-  Текущие 7 seed-правил пока не требуют `:SystemPrimitive` и не используют
-  `RECEIVER_CALL`/`LEXICAL_NEXT`: они остаются на role-lexicon + `same_scope`.
-- Следующий шаг для 1.5 — promoted-шаблоны `receiver_chain`/ordered pipeline
-  поверх новых `RECEIVER_CALL`/`LEXICAL_NEXT` и SystemPrimitive-only
-  фильтрация для Swift. Эти связи уже пригодны для кандидатного поиска, но
-  seed-результаты выше намеренно не менялись.
-- Swift-граф пока не имеет полного набора TS-совместимых dataflow-связей
-  (`ARG`, `CONSUMES_VALUE`, control `NEXT` и т.д.); `RECEIVER_CALL` покрывает
-  только прямые цепочки receiver-call, `LEXICAL_NEXT` — лексический порядок,
-  а не CFG.
+- Promoted role-правила (v4) требуют `same_receiver_root`: все роли должны
+  делить один receiver-root в `Fn`. `same_scope` и `same_receiver_exact`
+  остаются доступными для кандидатного поиска, но не promoted.
+- Swift-экстрактор теперь строит структурный CFG/expression-flow без
+  лексических эвристик и без SDK type checking. В `telegram-macos`:
+  `NEXT` 1 048 741, `TRUE` 301 557, `FALSE` 257 731,
+  `OPTION_CASE` 63 550, `OPTION_DEFAULT` 6 289, `CATCH` 2 412, `ARGUMENT_CALL` 312 158,
+  `RETURN_CALL` 82 255, `ASSIGNMENT_CALL` 99 108, `RECEIVER_CALL` 31 686;
+  value/callback: `READS_FROM` 1 202 243, `CAPTURES_VALUE` 123 807,
+  `READS_PROPERTY` 341 801,
+  `ARGUMENT_BINDS_TO` 506 999, `CALLBACK_ARGUMENT` 133 758,
+  `CALLBACK_PARAMETER` 9 927, `INVOKES_CLOSURE` 4 772,
+  `INVOKES_CALLBACK_PARAMETER` 9 837; Call effects await/try 19 143.
+  `LEXICAL_NEXT` и name-based `System`/`SystemPrimitive`/`primitiveName`/
+  `receiverRoot` удалены из кода, Parquet и Neo4j.
+- Promoted role-правила v4 используют `same_receiver_root` (receiver constraint),
+  но пока не используют новый CFG (`NEXT`/`TRUE`/`FALSE`/loop-back). CFG уже
+  доступен для следующих ordered templates; `receiver_chain` поверх
+  `RECEIVER_CALL` — следующий кандидат на promotion.
+- CFG теперь моделирует `do/catch` (`CATCH` 2 412); syntax-level без type checker/macOS SDK; `defer` и точная Swift evaluation order пока не моделируются полностью;
+  stdlib/SDK-вызовы не имеют `SystemPrimitive` без компиляторного backend.
 - Кандидатная оценка — эвристический скор (`support * topologyWeight`) и
   ручной review; она не является доказательством семантической точности.
 - LLM-дистилляция должна предлагать только template/params, исполняемые
@@ -209,10 +212,10 @@ relationships) и записывает новый; source nodes/relationships н
 
 ## Файлы
 
-- `extract.py` — v3 template runner + Neo4j writer;
-- `pattern-library.v3.json` — lexicon, topologies, templates, 7 rules;
+- `extract.py` — v4 template runner + Neo4j writer;
+- `pattern-library.v4.json` — lexicon, topologies, templates, 7 rules;
 - `templates/*.cypher` — параметризованные Cypher-шаблоны;
 - `candidates.seed.json` и `distill_candidates.py` — seed-поиск и
   детерминированная проверка кандидатов;
-- `test_extract.py` — проверки v3-библиотеки, разворачивания параметров,
+- `test_extract.py` — проверки v4-библиотеки, разворачивания параметров,
   графа, ролей/evidence.

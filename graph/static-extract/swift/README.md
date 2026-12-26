@@ -127,9 +127,10 @@ Native-деревья освобождаются N-API finalizer'ами, поэ�
 | `AST_CHILD` | ближайший emitted-родитель `->` прямой emitted-потомок (param, statement, control, expression-call и т.п.) |
 | `WRITES_TO` | `Assignment -> LocalBinding/Parameter/Property`, если цель однозначно разрешена (лексическая область, `self.prop`, `typedValue.prop`) |
 
-Всего в полном прогоне с primitive overlay: **3 556 586 узлов** и
-**8 540 405 связей** (raw: 3 556 669 / 8 540 484; 83 duplicate entity IDs и
-79 duplicate relationship signatures смержены stage'ом).
+Всего в каноническом каталоге после CFG + value/callback/effect + module overlay: **3 558 013 узлов** и
+**12 115 393 связей**. Исходный emitter-прогон дал raw 3 556 669 / 8 540 484
+(83 duplicate entity IDs и 79 duplicate relationship signatures смержены stage'ом);
+CFG/dataflow overlay применён инкрементально к canonical Parquet.
 
 | `swiftKind` | Узлов |
 |---|---:|
@@ -154,15 +155,30 @@ Native-деревья освобождаются N-API finalizer'ами, поэ�
 | Тип связи | Связей |
 |---|---:|
 | `AST_CHILD` | 3 439 930 |
-| `LEXICAL_NEXT` | 1 074 103 |
 | `ENCLOSED_BY` | 2 414 932 |
+| `NEXT` | 1 048 741 |
+| `TRUE` | 301 557 |
+| `FALSE` | 257 731 |
+| `OPTION_CASE` | 63 550 |
+| `OPTION_DEFAULT` | 6 289 |
+| `CATCH` | 2 412 |
 | `HAS_MEMBER` | 394 896 |
 | `CALLS` | 289 161 |
 | `HAS_PARAMETER` | 262 318 |
 | `WRITES_TO` | 261 366 |
 | `TYPED_AS` | 229 233 |
 | `INSTANTIATES` | 124 830 |
+| `ARGUMENT_CALL` | 312 158 |
+| `RETURN_CALL` | 82 255 |
+| `ASSIGNMENT_CALL` | 99 108 |
 | `RECEIVER_CALL` | 31 686 |
+| `READS_FROM` | 1 202 243 |
+| `CAPTURES_VALUE` | 123 807 |
+| `ARGUMENT_BINDS_TO` | 506 999 |
+| `CALLBACK_ARGUMENT` | 133 758 |
+| `CALLBACK_PARAMETER` | 9 927 |
+| `INVOKES_CLOSURE` | 4 772 |
+| `INVOKES_CALLBACK_PARAMETER` | 9 837 |
 | `EXTENDS` | 17 032 |
 | `ALIASES` | 918 |
 
@@ -213,51 +229,155 @@ Native-деревья освобождаются N-API finalizer'ами, поэ�
 `CGPoint`, `CGRect`, ...), вывод типов локальных переменных/замыканий и
 перегрузки. Это ограничение эвристического резолвера, а не модели графа.
 
-## Primitive overlay: System и call-dataflow
+## Структурный CFG и expression-flow (без macOS SDK)
 
-Первый Swift-экстрактор теперь сам размечает primitive-вызовы. Классификатор
-[`primitiveClassifier.mjs`](primitiveClassifier.mjs) работает детерминированно:
+Лексические эвристики первого Swift-экстрактора удалены: нет `LEXICAL_NEXT`,
+нет `SystemPrimitive`/name-based `primitiveName`/`receiverRoot`/`primitiveFamily`.
+Системные вызовы stdlib/SDK без type checker не размечаются: это честно
+оставлено для будущего macOS/SourceKit backend.
 
-- вызов, разрешённый в workspace-объявление, **не** считается системным
-  (`hasResolvedTarget` побеждает);
-- при известном built-in receiver type (`Array`, `Dictionary`, `Set`, `String`,
-  numeric, Foundation и т.д.) вызов без workspace-target получает
-  `primitiveFamily` по типу;
-- иначе используется консервативный список stdlib API-имён;
-- конструкторы известных системных типов получают `primitiveEvidence=stdlib-type`.
+Что добавлено из tree-sitter AST:
 
-На Call-узле появляются:
+- `NEXT`, `TRUE`, `FALSE`, `OPTION_CASE`, `OPTION_DEFAULT`;
+- `ARGUMENT_CALL`, `RETURN_CALL`, `ASSIGNMENT_CALL`;
+- сохранён структурный `RECEIVER_CALL` (outer call → вложенный receiver-call).
 
-- labels `System`, `SystemPrimitive`;
-- properties `systemPrimitive: true`, `primitiveFamily`, `primitiveEvidence`
-  (`builtin-receiver`, `stdlib-api-name`, `stdlib-type`);
-- для всех вызовов: `primitiveName` (lower-case callee) и
-  `receiverRoot` (первый идентификатор receiver-выражения).
+CFG строится по statement/control AST, а не по номерам строк:
 
-Это именно примитивы первого слоя, **не** `PatternInstance`; extractor 1.5
-по-прежнему ищет только их композиции.
+- `if`: `Branch -[:TRUE]->` первая операция then-ветки,
+  `Branch -[:FALSE]->` первая операция else-ветки; пустые ветви ведут
+  непосредственно к продолжению;
+- `guard`: успешный путь — `TRUE`-продолжение, failure-body получает `FALSE`;
+- `switch`: `Branch -[:OPTION_CASE|OPTION_DEFAULT]-> BranchArm`, затем поток
+  операций внутри arm;
+- `while`/`for`: `Loop -[:TRUE]->` тело, нормальное завершение/`continue` →
+  `Loop` (loop-back `NEXT`), `Loop -[:FALSE]->` продолжение после цикла;
+- `break` выходит из ближайшего цикла/switch, `return`/`throw` завершают путь
+  без normal-продолжения; вложенные циклы/switch обрабатываются отдельно;
+- `repeat while` пока обрабатывается как цикл с заголовком (ограничение);
+- closures — отдельные CFG roots: поток внутри `lambda_literal` не смешивается
+  с enclosing function.
 
-Фактический прогон 2026-12-26: **158 073** Call-узла (canonical) получили
-`System`/`SystemPrimitive` и `systemPrimitive=true`
-(`collection` 129 325, `numeric` 10 375, `core` 9 685, `string` 8 688;
-`primitiveEvidence`: `stdlib-api-name` 157 893, `builtin-receiver` 180).
-Остальные Call-узлы, включая разрешённые workspace-методы, системными не
-считаются. `primitiveName`/`receiverRoot` записаны на всех Call-узлах.
+Фактически в `telegram-macos` после overlay:
 
-Для Swift-графа добавлена call-dataflow разметка:
+- `NEXT` 1 048 741, `TRUE` 301 557, `FALSE` 257 731,
+  `OPTION_CASE` 63 550, `OPTION_DEFAULT` 6 289, `CATCH` 2 412;
+- `ARGUMENT_CALL` 312 158, `RETURN_CALL` 82 255,
+  `ASSIGNMENT_CALL` 99 108, `RECEIVER_CALL` 31 686;
+- `LEXICAL_NEXT` 0, `System`/`SystemPrimitive` 0,
+  heuristic properties 0.
 
-- `RECEIVER_CALL`: `outerCall -> innerCall`, если receiver outer-вызова —
-  непосредственно результат вложенного `call_expression`
-  (`items.filter { }.map { }` даёт `map -[:RECEIVER_CALL]-> filter`);
-- `LEXICAL_NEXT`: последовательные Call-узлы внутри одного `parentFnStableId`,
-  отсортированные по `startLine/startColumn` (при равном старте — по end
-  позиции, то есть вложенный вызов раньше внешнего). Свойства:
-  `orderBasis=start-position`, `fromIndex`, `toIndex`. Это лексический порядок
-  исходника, а не CFG.
+`ARGUMENT_CALL`: `outerCall -> innerCall`, если inner-call является
+непосредственным выражением аргумента (без захода внутрь closure).
+`RETURN_CALL`/`ASSIGNMENT_CALL`: call, который является выражением
+return/assignment RHS. `RECEIVER_CALL` уже был структурным AST-ребром:
+`outer -[:RECEIVER_CALL]-> inner`, если receiver outer-вызова — inner call.
+Это syntax-level expression flow, не доказательство runtime alias.
 
-`RECEIVER_CALL` позволяет extractor 1.5 отличать настоящую цепочку
-`filter -> map` от простого co-occurrence в одной функции; `LEXICAL_NEXT`
-даёт порядок для последующих ordered-шаблонов.
+CFG теперь моделирует `do/catch`: явные `throw` и direct-call под non-optional `try` получают рёбра `CATCH` к входу catch-блоков (2 412 рёбер). `try?`/`try!` не считаются уходящими в catch. Нет type checker/macOS SDK, `defer`-семантика и точная Swift evaluation order пока не гарантированы;
+`repeat while` пока приблизителен; вызовы внутри условий/итераторов не
+разворачиваются в отдельные CFG-события и остаются в `AST_CHILD`.
+Это существенно лучше лексического
+`LEXICAL_NEXT`, но не заменяет компиляторный CFG/SIL.
+
+### Инкрементальный overlay
+
+Полный re-extract 10 844 Swift-файлов занимает десятки минут, поэтому CFG
+накатывается отдельным скриптом:
+
+```powershell
+node --expose-gc graph\static-extract\swift\buildCfgOverlay.mjs
+.\.venv\Scripts\python.exe graph\static-extract\swift\applyCfgOverlay.py
+```
+
+`buildCfgOverlay.mjs` парсит source AST и пишет
+`graphKoda-data\telegram-macos\logs\swift-cfg-overlay.jsonl` (2 168 751
+валидная edge-строка, 2 168 863 с двумя десятками отфильтрованных dangling).
+`applyCfgOverlay.py`:
+
+- удаляет `LEXICAL_NEXT`, `SystemPrimitive` и heuristic props из Swift Parquet
+  (`nodes.parquet`, `relationships.parquet`) и Neo4j;
+- вставляет CFG/expression edges и обновляет `staging_stats.canonicalRelationships`;
+- оставляет backup `*.pre_cfg` в `function-flow-parquet` (после проверки можно удалить);
+- обновляет Neo4j точечно, без полного переимпорта.
+
+`validate_catalog.py` после overlay: `ok: true`, `failures: []`,
+canonical 3 558 013 nodes / 12 115 393 relationships.
+
+## Value, callback и dataflow overlay
+
+После CFG добавлен ещё один синтаксический слой:
+
+| Связь | Кол-во | Что означает |
+|---|---:|---|
+| `READS_FROM` | 1 202 243 | ближайший исполняемый anchor (`Call`/`Assignment`/`Return`/`Branch`/`Loop`/`LocalBinding`/`Closure`) читает локальный `Parameter`/`LocalBinding` |
+| `CAPTURES_VALUE` | 123 807 | `CallbackFn` (closure) читает объявление из внешней lexical scope — захват |
+| `READS_PROPERTY` | 341 801 | чтение property текущего типа: имя без квалификатора или `self.name` |
+| `ARGUMENT_BINDS_TO` | 506 999 | resolved `Call` связан с конкретным `Parameter` callee по позиции и external label |
+| `CALLBACK_PARAMETER` | 9 927 | trailing-closure аргумент связан с closure-параметром callee |
+| `CALLBACK_ARGUMENT` | 133 758 | `Call -[:CALLBACK_ARGUMENT]-> CallbackFn` по прямому `AST_CHILD` |
+| `INVOKES_CLOSURE` | 4 772 | прямой вызов локальной переменной, инициализированной closure |
+| `INVOKES_CALLBACK_PARAMETER` | 9 837 | прямой вызов параметра с function-типом |
+
+`ARGUMENT_BINDS_TO` строится консервативно: требуется совпадение числа
+аргументов и параметров, затем каждого label с `externalName` (для unlabeled —
+`_`/пустой, для trailing closure — параметр с function type). 48 430 вызовов
+пропущены, а не связаны догадкой. `CALLBACK_ARGUMENT` — структурная связь
+`AST_CHILD`, не вывод из имени.
+
+`READS_FROM` резолвит только **локальные** имена через lexical scope:
+параметры функции, локальные `let/var` из `property_declaration`, включая
+вложенные блоки; shadowing и closure-параметры учитываются. Property/member
+reads без type checker не угадываются. `CAPTURES_VALUE` — это пересечение
+чтения с границей closure: `CallbackFn -> внешний Parameter/LocalBinding`.
+
+`READS_PROPERTY` резолвит только члены **текущего типа** (собранные из его
+`property_declaration`, включая одноимённые `extension` в том же файле):
+неквалифицированное имя и `self.name`. Это не разрешение `otherObj.member` и
+не type-aware member lookup; такие чтения остаются `unknown`.
+
+Call effects (await/try) записаны свойствами `callHasAwait` и `callTryKind`
+(`try`/`optional`/`force`): затронуто **19 143** Call-узла, из них await 1 290,
+try 14 648, try? 3 776, try! 227. Это только непосредственный call под
+`await_expression`/`try_expression`; вложенные аргументные вызовы не помечаются
+как ожидаемые. Эффект не заменяет type checking и не разворачивает async semantics.
+
+Скрипты incremental overlay:
+
+```powershell
+node --expose-gc graph\static-extract\swift\buildCfgOverlay.mjs --valueflow-only `
+  --output C:\GitHub\graphKoda-data\telegram-macos\logs\swift-valueflow-overlay.jsonl
+.\.venv\Scripts\python.exe graph\static-extract\swift\buildCallBindings.py
+.\.venv\Scripts\python.exe graph\static-extract\swift\applyCfgOverlay.py `
+  --overlay C:\GitHub\graphKoda-data\telegram-macos\logs\swift-value-overlay.jsonl
+```
+
+`buildCallBindings.py` использует уже существующие `calleeStableId`,
+`argumentLabels`, `Parameter.ownerCallableStableId/index/externalName/typeText`
+и `AST_CHILD`; `applyCfgOverlay.py` после этого обновляет Parquet и Neo4j по
+батчам. Эмиттер для будущих полных прогонов уже включает `valueflow.mjs`
+автоматически; call-binding слой пока является отдельным post-import pass.
+
+Оставшиеся честные пробелы: `defer` CFG, произвольный receiver/member resolution,
+type-aware overloads, generic/type signatures и runtime alias/indirect-call разрешение.
+Module/import graph, await/try Call effects и `try/catch` CATCH-рёбра уже
+реализованы. Это не подменяется именами методов.
+
+## Module/import graph
+
+Из существующих `ImportDeclaration` (67 695) без парсинга исходников построен
+модульный граф:
+
+- **1 427** `SwiftModule` узлов, из них **436** локальных владельцев импортов;
+- `IN_MODULE` — 67 695: import принадлежит своему модулю;
+- `IMPORTS_MODULE` — 67 695: import указывает на импортируемый модуль;
+- `IMPORTS` — **6 756** агрегированных рёбер `module -> module` с `importCount`.
+
+Пример: `LoomUI -> AppKit`; самые частые зависимости — `telegram-ios ->
+Foundation` (3 632 import-объявления), `UIKit` (2 653), `Display` (2 118).
+Граф строится и применяется скриптом `applyModuleGraph.py`; обратно в Parquet
+и Neo4j пишутся только новые Module-узлы и три типа связей. Это граф
+модульных зависимостей по import-объявлениям, не граф SwiftPM-пакетов.
 
 ## Проверка
 
@@ -285,9 +405,11 @@ Neo4j-загрузка: `npm run graph:neo4j:macos:import` вызывает су
 Полный прогон и Neo4j-импорт прошли успешно; `validation.json` содержит
 `ok: true`, `failures: []`.
 
-Полный импорт после primitive-overlay занял 2352.1 c (~39.2 мин). В базе
-`telegram-macos`: 3 556 588 узлов (3 556 586 канонических + 2 служебных
-`GraphImportRun`/`ExtractionProvenance`) и **8 540 405** связей. Контрольный запрос по
+Полный импорт после пересборки первого слоя занял 2352.1 c (~39.2 мин). Сразу
+после импорта в `telegram-macos`: 3 556 588 узлов (3 556 586 канонических + 2 служебных
+`GraphImportRun`/`ExtractionProvenance`) и 8 540 405 связей. После инкрементального
+CFG overlay — 9 635 053 канонические связи; после value/callback overlay —
+**12 115 393** (а с pattern-overlay текущего графа — 12 123 299 связей; узлов в графе — 3 559 305). Контрольный запрос по
 `updatePeers` находит 11 различных разрешённых callee'ов (15 вызовов), включая
 `Transaction.getPeer`, `Transaction.setStoryItemsInexactMaxId`,
 `TelegramUser.merge`, `updatePeersCustom` и `updatePeerPresences`.

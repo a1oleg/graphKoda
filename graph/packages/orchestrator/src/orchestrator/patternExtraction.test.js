@@ -51,7 +51,7 @@ test('extractor 1.5 plan describes deterministic post-graph recognition and grap
   assert.ok(plan.persistence.graphNodeLabels.includes('AlgorithmInstance'));
   assert.ok(plan.persistence.graphRelationships.includes('EVIDENCE'));
   assert.equal(plan.library.id, 'graphKoda.pattern-library');
-  assert.equal(plan.library.version, '3.0.0');
+  assert.equal(plan.library.version, '4.0.0');
   assert.equal(plan.library.ruleCount, 7);
   assert.equal(plan.library.categoryCounts.algorithm, 5);
   assert.equal(plan.library.categoryCounts['design-pattern'], 2);
@@ -73,7 +73,7 @@ test('pattern library contains parameterized composite Cypher templates, not ato
   const library = getPatternExtractionLibrary();
   assert.equal(library.ok, true);
   assert.equal(library.schema, 'graphKoda.patternLibrary.v3');
-  assert.equal(library.version, '3.0.0');
+  assert.equal(library.version, '4.0.0');
   assert.equal(library.duckdbUsed, false);
   assert.equal(library.persistence, 'neo4j-cypher-only');
   assert.equal(library.rules.length, 7);
@@ -106,7 +106,7 @@ test('pattern library contains parameterized composite Cypher templates, not ato
   assert.equal(ids.has('pattern.observer.subscription'), false);
   const setRule = library.rules.find(rule => rule.id === 'algorithm.set.reconcile');
   assert.equal(setRule.template, 'role_cooccurrence');
-  assert.equal(setRule.topology, 'same_scope');
+  assert.equal(setRule.topology, 'same_receiver_root');
   assert.deepEqual(setRule.roles, ['membership', 'addition', 'removal']);
 });
 
@@ -160,16 +160,18 @@ test('pattern instances and summaries are stored in the Neo4j result graph', { s
     const run = status.outputs[target].run;
     assert.equal(run.status, 'completed');
     assert.equal(run.extractorVersion, '1.5.0');
-    assert.equal(run.libraryVersion, '3.0.0');
-    assert.equal(run.instances, target === 'web-ts' ? 172 : 2919);
+    assert.equal(run.libraryVersion, '4.0.0');
+    assert.equal(run.instances, target === 'web-ts' ? 154 : 1283);
     assert.equal(run.counts.patternInstances, run.instances);
-    assert.equal(run.counts.functionsMatched, target === 'web-ts' ? 169 : 2572);
+    assert.equal(run.counts.functionsMatched, target === 'web-ts' ? 154 : 1154);
     assert.equal(run.counts.rulesEvaluated, target === 'web-ts' ? 7 : 6);
-    assert.ok(run.counts.byPattern['algorithm.set.reconcile'] > 0);
+    assert.ok(run.counts.byPattern['algorithm.pipeline.filter_map'] > 0);
     assert.equal(Object.hasOwn(run.counts.byPattern, 'algorithm.collection.map'), false);
   }
   assert.ok(status.outputs['web-ts'].run.counts.byPattern['pattern.immutable_nested_update'] > 0);
   assert.ok(status.outputs['macos-swift'].run.counts.byPattern['pattern.unit_of_work.transactional_write'] > 0);
+  assert.ok(status.outputs['macos-swift'].run.counts.byPattern['algorithm.set.reconcile'] > 0);
+  assert.equal(status.outputs['web-ts'].run.counts.byPattern['algorithm.set.reconcile'], undefined);
 
   const session = driver.session({ database: 'neo4j' });
   try {
@@ -183,36 +185,36 @@ test('pattern instances and summaries are stored in the Neo4j result graph', { s
       MATCH (:PatternInstance {target:'web-ts'})-[e:EVIDENCE]->()
       RETURN instances, rules, produced, count(e) AS evidence
     `)).records[0];
-    assert.equal(counts.get('instances').toNumber(), 172);
+    assert.equal(counts.get('instances').toNumber(), 154);
     assert.equal(counts.get('rules').toNumber(), 7);
-    assert.equal(counts.get('produced').toNumber(), 172);
-    assert.equal(counts.get('evidence').toNumber(), 321);
+    assert.equal(counts.get('produced').toNumber(), 154);
+    assert.equal(counts.get('evidence').toNumber(), 259);
   } finally { await session.close(); }
 });
 
 test('bounded graph reads return typed roles and evidence for both targets', { skip: !driver && 'Neo4j credentials are unavailable' }, async t => {
-  const web = await listPatternInstances(driver, { target: 'web-ts', patternId: 'algorithm.set.reconcile', limit: 4 });
+  const web = await listPatternInstances(driver, { target: 'web-ts', patternId: 'algorithm.pipeline.filter_map', limit: 4 });
   if (web.total === 0) return t.skip('graph pattern results are not materialized yet');
   assert.equal(web.ok, true);
   assert.ok(web.count > 0);
   for (const item of web.items) {
-    assert.equal(item.patternId, 'algorithm.set.reconcile');
+    assert.equal(item.patternId, 'algorithm.pipeline.filter_map');
     assert.equal(item.target, 'web-ts');
     assert.ok(item.ruleId);
     assert.ok(item.scope.fnStableId);
-    assert.ok(item.evidenceIds.length >= 3);
-    assert.ok(item.roles.membershipCallIds.length >= 1);
-    assert.ok(item.roles.additionCallIds.length >= 1);
-    assert.ok(item.roles.removalCallIds.length >= 1);
+    assert.ok(item.evidenceIds.length >= 2);
+    assert.ok(item.roles.filterCallIds.length >= 1);
+    assert.ok(item.roles.mapCallIds.length >= 1);
     assert.ok(item.evidence.some(evidence => evidence.kind === 'Call' && evidence.syntax));
     assert.equal(item.derivation.detector, 'neo4j_cypher_subgraph');
   }
-  const pipeline = await listPatternInstances(driver, { target: 'macos-swift', patternId: 'algorithm.pipeline.filter_map', limit: 3 });
-  assert.ok(pipeline.count > 0);
-  for (const item of pipeline.items) {
-    assert.ok(item.roles.filterCallIds.length >= 1);
-    assert.ok(item.roles.mapCallIds.length >= 1);
-    assert.ok(item.evidenceIds.length >= 2);
+  const strict = await listPatternInstances(driver, { target: 'macos-swift', patternId: 'algorithm.set.reconcile', limit: 3 });
+  assert.ok(strict.count > 0);
+  for (const item of strict.items) {
+    assert.ok(item.roles.membershipCallIds.length >= 1);
+    assert.ok(item.roles.additionCallIds.length >= 1);
+    assert.ok(item.roles.removalCallIds.length >= 1);
+    assert.ok(item.evidenceIds.length >= 3);
     assert.equal(item.derivation.detector, 'neo4j_cypher_subgraph');
   }
   const macos = await listPatternInstances(driver, { target: 'macos-swift', patternId: 'pattern.unit_of_work.transactional_write', limit: 5 });
