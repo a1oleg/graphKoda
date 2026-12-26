@@ -127,9 +127,9 @@ Native-деревья освобождаются N-API finalizer'ами, поэ�
 | `AST_CHILD` | ближайший emitted-родитель `->` прямой emitted-потомок (param, statement, control, expression-call и т.п.) |
 | `WRITES_TO` | `Assignment -> LocalBinding/Parameter/Property`, если цель однозначно разрешена (лексическая область, `self.prop`, `typedValue.prop`) |
 
-Всего в полном прогоне: **3 556 586 узлов** и **7 434 611 связей**
-(raw: 3 556 635 / 7 434 638; 49 duplicate entity IDs и
-27 duplicate relationship signatures смержены stage'ом).
+Всего в полном прогоне с primitive overlay: **3 556 586 узлов** и
+**8 540 405 связей** (raw: 3 556 669 / 8 540 484; 83 duplicate entity IDs и
+79 duplicate relationship signatures смержены stage'ом).
 
 | `swiftKind` | Узлов |
 |---|---:|
@@ -153,14 +153,16 @@ Native-деревья освобождаются N-API finalizer'ами, поэ�
 
 | Тип связи | Связей |
 |---|---:|
-| `AST_CHILD` | 3 439 926 |
+| `AST_CHILD` | 3 439 930 |
+| `LEXICAL_NEXT` | 1 074 103 |
 | `ENCLOSED_BY` | 2 414 932 |
-| `HAS_MEMBER` | 394 895 |
+| `HAS_MEMBER` | 394 896 |
 | `CALLS` | 289 161 |
 | `HAS_PARAMETER` | 262 318 |
 | `WRITES_TO` | 261 366 |
 | `TYPED_AS` | 229 233 |
 | `INSTANTIATES` | 124 830 |
+| `RECEIVER_CALL` | 31 686 |
 | `EXTENDS` | 17 032 |
 | `ALIASES` | 918 |
 
@@ -211,6 +213,52 @@ Native-деревья освобождаются N-API finalizer'ами, поэ�
 `CGPoint`, `CGRect`, ...), вывод типов локальных переменных/замыканий и
 перегрузки. Это ограничение эвристического резолвера, а не модели графа.
 
+## Primitive overlay: System и call-dataflow
+
+Первый Swift-экстрактор теперь сам размечает primitive-вызовы. Классификатор
+[`primitiveClassifier.mjs`](primitiveClassifier.mjs) работает детерминированно:
+
+- вызов, разрешённый в workspace-объявление, **не** считается системным
+  (`hasResolvedTarget` побеждает);
+- при известном built-in receiver type (`Array`, `Dictionary`, `Set`, `String`,
+  numeric, Foundation и т.д.) вызов без workspace-target получает
+  `primitiveFamily` по типу;
+- иначе используется консервативный список stdlib API-имён;
+- конструкторы известных системных типов получают `primitiveEvidence=stdlib-type`.
+
+На Call-узле появляются:
+
+- labels `System`, `SystemPrimitive`;
+- properties `systemPrimitive: true`, `primitiveFamily`, `primitiveEvidence`
+  (`builtin-receiver`, `stdlib-api-name`, `stdlib-type`);
+- для всех вызовов: `primitiveName` (lower-case callee) и
+  `receiverRoot` (первый идентификатор receiver-выражения).
+
+Это именно примитивы первого слоя, **не** `PatternInstance`; extractor 1.5
+по-прежнему ищет только их композиции.
+
+Фактический прогон 2026-12-26: **158 073** Call-узла (canonical) получили
+`System`/`SystemPrimitive` и `systemPrimitive=true`
+(`collection` 129 325, `numeric` 10 375, `core` 9 685, `string` 8 688;
+`primitiveEvidence`: `stdlib-api-name` 157 893, `builtin-receiver` 180).
+Остальные Call-узлы, включая разрешённые workspace-методы, системными не
+считаются. `primitiveName`/`receiverRoot` записаны на всех Call-узлах.
+
+Для Swift-графа добавлена call-dataflow разметка:
+
+- `RECEIVER_CALL`: `outerCall -> innerCall`, если receiver outer-вызова —
+  непосредственно результат вложенного `call_expression`
+  (`items.filter { }.map { }` даёт `map -[:RECEIVER_CALL]-> filter`);
+- `LEXICAL_NEXT`: последовательные Call-узлы внутри одного `parentFnStableId`,
+  отсортированные по `startLine/startColumn` (при равном старте — по end
+  позиции, то есть вложенный вызов раньше внешнего). Свойства:
+  `orderBasis=start-position`, `fromIndex`, `toIndex`. Это лексический порядок
+  исходника, а не CFG.
+
+`RECEIVER_CALL` позволяет extractor 1.5 отличать настоящую цепочку
+`filter -> map` от простого co-occurrence в одной функции; `LEXICAL_NEXT`
+даёт порядок для последующих ordered-шаблонов.
+
 ## Проверка
 
 ```powershell
@@ -237,9 +285,9 @@ Neo4j-загрузка: `npm run graph:neo4j:macos:import` вызывает су
 Полный прогон и Neo4j-импорт прошли успешно; `validation.json` содержит
 `ok: true`, `failures: []`.
 
-Полный импорт занял 1521.9 c (~25.4 мин). В базе `telegram-macos`:
-3 556 588 узлов (3 556 586 канонических + 2 служебных `GraphImportRun`/
-`ExtractionProvenance`) и 7 434 611 связей. Контрольный запрос по
+Полный импорт после primitive-overlay занял 2352.1 c (~39.2 мин). В базе
+`telegram-macos`: 3 556 588 узлов (3 556 586 канонических + 2 служебных
+`GraphImportRun`/`ExtractionProvenance`) и **8 540 405** связей. Контрольный запрос по
 `updatePeers` находит 11 различных разрешённых callee'ов (15 вызовов), включая
 `Transaction.getPeer`, `Transaction.setStoryItemsInexactMaxId`,
 `TelegramUser.merge`, `updatePeersCustom` и `updatePeerPresences`.

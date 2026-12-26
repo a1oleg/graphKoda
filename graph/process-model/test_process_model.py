@@ -123,7 +123,9 @@ class GeneratedArtifactsTest(unittest.TestCase):
         self.assertEqual(alignment["requiredCore"]["legacyCoverage"], 1.0)
         self.assertEqual(len(alignment["sharedAtoms"]), 4)
         self.assertEqual(set(alignment["referenceOnlyAtoms"]), {"effect.reconcile_story_subscriptions", "effect.update_presence"})
-        self.assertEqual(set(alignment["legacyOnlyAtoms"]), {"cleanup.omit_undefined_fields", "validation.require_identity"})
+        self.assertEqual(set(alignment["legacyOnlyAtoms"]), {
+            "cleanup.omit_undefined_fields", "guard.skip_equal_usernames", "validation.require_identity",
+        })
         loom = json.loads((OUT_DIR / "loom" / "loom-model.json").read_text(encoding="utf-8"))
         first = loom["processes"][0]
         self.assertEqual(list(validator.iter_errors(first)), [])

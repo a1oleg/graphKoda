@@ -150,8 +150,12 @@ def lift_user_update_atoms(facts: list[dict[str, Any]]) -> tuple[list[dict[str, 
     atom_evidence["effect.persist_user_record"] = _select(all_facts, _persist_rule)
 
     # 5. Skip redundant username write via deep equality.
+    # Equality conditions such as `areDeepEqual(...)` are both a call and a
+    # branch in the canonical TS graph, and our fact reader assigns one primary
+    # kind. Accept decision/call facts here so the semantic guard is not lost.
+    equality_conditions = [fact for fact in all_facts if fact["kind"] in {"decision", "call"}]
     atom_evidence["guard.skip_equal_usernames"] = _select(
-        decisions,
+        equality_conditions,
         lambda fact, words: "equal" in words and "username" in words,
     )
 

@@ -1,0 +1,53 @@
+{
+  "schema": "graphKoda.patternCandidates.v1",
+  "candidates": [
+    {
+      "candidateId": "candidate.membership_addition.same_scope",
+      "template": "role_cooccurrence",
+      "topology": "same_scope",
+      "roles": ["membership", "addition"]
+    },
+    {
+      "candidateId": "candidate.membership_removal.same_scope",
+      "template": "role_cooccurrence",
+      "topology": "same_scope",
+      "roles": ["membership", "removal"]
+    },
+    {
+      "candidateId": "candidate.addition_removal.same_scope",
+      "template": "role_cooccurrence",
+      "topology": "same_scope",
+      "roles": ["addition", "removal"]
+    },
+    {
+      "candidateId": "candidate.filter_unique.same_scope",
+      "template": "role_cooccurrence",
+      "topology": "same_scope",
+      "roles": ["filter", "unique"]
+    },
+    {
+      "candidateId": "candidate.filter_lookup.same_scope",
+      "template": "role_cooccurrence",
+      "topology": "same_scope",
+      "roles": ["filter", "lookup"]
+    },
+    {
+      "candidateId": "candidate.map_unique.same_scope",
+      "template": "role_cooccurrence",
+      "topology": "same_scope",
+      "roles": ["map", "unique"]
+    },
+    {
+      "candidateId": "candidate.membership_addition.same_receiver_root",
+      "template": "role_cooccurrence",
+      "topology": "same_receiver_root",
+      "roles": ["membership", "addition"]
+    },
+    {
+      "candidateId": "candidate.map_fold.same_receiver_root",
+      "template": "role_cooccurrence",
+      "topology": "same_receiver_root",
+      "roles": ["map", "fold"]
+    }
+  ]
+}

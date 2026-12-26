@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://graphkoda.local/schema/process-model.v1.schema.json",
+  "title": "graphKoda ProcessModel v1",
+  "description": "Executable process structure for a vertical slice: semantic tree, control flow, contracts and port coverage.",
+  "$ref": "#/$defs/processModel",
+  "$defs": {
+    "stringOrObject": { "type": ["string", "object"] },
+    "contract": {
+      "type": "object",
+      "required": ["inputs", "outputs", "preconditions", "postconditions", "stateAccess"],
+      "properties": {
+        "inputs": { "type": "array", "items": { "$ref": "#/$defs/stringOrObject" } },
+        "outputs": { "type": "array", "items": { "$ref": "#/$defs/stringOrObject" } },
+        "preconditions": { "type": "array", "items": { "type": "string" } },
+        "postconditions": { "type": "array", "items": { "type": "string" } },
+        "stateAccess": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["nodeId", "stateId", "mode"],
+            "properties": {
+              "nodeId": { "type": "string" },
+              "stateId": { "type": "string" },
+              "mode": { "type": "string", "enum": ["read", "write", "conditional_write"] }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "node": {
+      "type": "object",
+      "required": ["id", "parentId", "kind", "title", "summary", "atom", "evidenceIds", "contract"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "parentId": { "type": ["string", "null"] },
+        "kind": { "type": "string", "enum": ["process", "step", "decision", "entry", "exit"] },
+        "title": { "type": "string", "minLength": 1 },
+        "summary": { "type": "string" },
+        "atom": { "type": ["string", "null"] },
+        "evidenceIds": { "type": "array", "items": { "type": "string" } },
+        "contract": { "$ref": "#/$defs/contract" }
+      },
+      "additionalProperties": false
+    },
+    "edge": {
+      "type": "object",
+      "required": ["id", "source", "target", "kind", "condition", "label"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "source": { "type": "string", "minLength": 1 },
+        "target": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string", "enum": ["NEXT", "BRANCH"] },
+        "condition": { "type": ["string", "null"] },
+        "label": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "tree": {
+      "type": "object",
+      "required": ["id", "children"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/tree" } }
+      },
+      "additionalProperties": false
+    },
+    "stateAccess": {
+      "type": "object",
+      "required": ["nodeId", "mode"],
+      "properties": {
+        "nodeId": { "type": "string", "minLength": 1 },
+        "mode": { "type": "string", "enum": ["read", "write", "conditional_write"] }
+      },
+      "additionalProperties": false
+    },
+    "stateSlot": {
+      "type": "object",
+      "required": ["id", "operations", "fields", "evidenceIds", "access"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "operations": { "type": "array", "items": { "type": "string" } },
+        "fields": { "type": "array", "items": { "type": "string" } },
+        "evidenceIds": { "type": "array", "items": { "type": "string" } },
+        "access": { "type": "array", "items": { "$ref": "#/$defs/stateAccess" } }
+      },
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["stableId", "unit", "file", "kind"],
+      "properties": {
+        "stableId": { "type": "string", "minLength": 1 },
+        "unit": { "type": ["string", "null"] },
+        "file": { "type": ["string", "null"] },
+        "kind": { "type": ["string", "null"] },
+        "syntax": { "type": "string" },
+        "name": { "type": ["string", "null"] },
+        "startLine": { "type": ["integer", "null"] }
+      },
+      "additionalProperties": true
+    },
+    "portContract": {
+      "type": "object",
+      "required": ["sourcePlatform", "targetPlatform", "comparisonLevel", "requiredCoreNodeIds",
+        "referenceParityNodeIds", "acceptedTargetOnlyNodeIds", "targetCoverage", "acceptanceCriteria", "v0Alignment"],
+      "properties": {
+        "sourcePlatform": { "type": "string" },
+        "targetPlatform": { "type": "string" },
+        "comparisonLevel": { "type": "string" },
+        "notYet": { "type": "array", "items": { "type": "string" } },
+        "requiredCoreNodeIds": { "type": "array", "items": { "type": "string" } },
+        "referenceParityNodeIds": { "type": "array", "items": { "type": "string" } },
+        "acceptedTargetOnlyNodeIds": { "type": "array", "items": { "type": "string" } },
+        "targetCoverage": {
+          "type": "object",
+          "required": ["coveredRequiredCoreNodeIds", "missingRequiredCoreNodeIds", "missingReferenceParityNodeIds"],
+          "properties": {
+            "coveredRequiredCoreNodeIds": { "type": "array", "items": { "type": "string" } },
+            "missingRequiredCoreNodeIds": { "type": "array", "items": { "type": "string" } },
+            "missingReferenceParityNodeIds": { "type": "array", "items": { "type": "string" } }
+          },
+          "additionalProperties": false
+        },
+        "acceptanceCriteria": { "type": "array", "items": { "type": "object" } },
+        "v0Alignment": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "processModel": {
+      "type": "object",
+      "required": ["schema", "modelVersion", "id", "processKey", "platform", "role", "title", "summary",
+        "triggers", "contract", "tree", "nodes", "flow", "stateSlots", "evidence", "metadata"],
+      "properties": {
+        "schema": { "const": "graphKoda.processModel.v1" },
+        "modelVersion": { "type": "string" },
+        "id": { "type": "string", "minLength": 1 },
+        "processKey": { "type": "string" },
+        "platform": { "type": "string" },
+        "role": { "type": "string", "enum": ["reference", "legacy", "ui-reference"] },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "triggers": { "type": "array", "items": { "type": "object" } },
+        "contract": {
+          "type": "object",
+          "required": ["inputs", "outputs", "preconditions", "postconditions", "invariants"],
+          "properties": {
+            "inputs": { "type": "array", "items": { "$ref": "#/$defs/stringOrObject" } },
+            "outputs": { "type": "array", "items": { "$ref": "#/$defs/stringOrObject" } },
+            "preconditions": { "type": "array", "items": { "type": "string" } },
+            "postconditions": { "type": "array", "items": { "type": "string" } },
+            "invariants": { "type": "array", "items": { "type": "string" } }
+          },
+          "additionalProperties": false
+        },
+        "tree": { "$ref": "#/$defs/tree" },
+        "nodes": { "type": "array", "items": { "$ref": "#/$defs/node" }, "minItems": 1 },
+        "flow": {
+          "type": "object",
+          "required": ["entry", "exits", "edges"],
+          "properties": {
+            "entry": { "type": "string" },
+            "exits": { "type": "array", "items": { "type": "string" } },
+            "edges": { "type": "array", "items": { "$ref": "#/$defs/edge" } }
+          },
+          "additionalProperties": false
+        },
+        "stateSlots": { "type": "array", "items": { "$ref": "#/$defs/stateSlot" } },
+        "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } },
+        "portContract": { "$ref": "#/$defs/portContract" },
+        "metadata": { "type": "object" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

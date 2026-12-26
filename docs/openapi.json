@@ -43,6 +43,11 @@
       "x-api-area": "graph"
     },
     {
+      "name": "Graph · Pattern Extraction",
+      "description": "Deterministic extractor 1.5: pattern/algorithm instances recognized over the existing TypeScript and Swift syntax graphs. Frozen rule library, evidence-backed instances and no LLM call.",
+      "x-api-area": "graph"
+    },
+    {
       "name": "Graph · Annotations",
       "description": "Graph-first annotation storage, resolution and job workflows.",
       "x-api-area": "graph"
@@ -110,6 +115,7 @@
       "name": "Graph consumption",
       "tags": [
         "Graph · Analysis",
+        "Graph · Pattern Extraction",
         "Graph · Annotations",
         "Graph · Diagrams",
         "Graph · Functions",
@@ -4406,6 +4412,426 @@
         }
       }
     },
+    "/api/pattern-extraction/plan": {
+      "get": {
+        "tags": [
+          "Graph · Pattern Extraction"
+        ],
+        "x-api-area": "graph",
+        "operationId": "get_api_pattern_extraction_plan",
+        "summary": "Describe extractor 1.5 composite pattern recognition",
+        "description": "Returns the deterministic Cypher-native composite recognizer plan for web-ts and macos-swift, the frozen v3 parameterized-template library, primitive role lexicon, topologies and Neo4j graph targets. Extractor 1.5 recognizes only combinations/subgraphs of primitives already present in Neo4j. Atomic system/library calls (map, filter, append, contains and similar) stay base-graph primitives and are never emitted as PatternInstance by this extractor. DuckDB is not used in this stage. Results live in Neo4j as PatternInstance/AlgorithmInstance/DesignPatternInstance, PatternRule and PatternExtractionRun with PRODUCED, INSTANCE_OF, HAS_PATTERN and EVIDENCE relationships. No result files, no LLM.",
+        "responses": {
+          "200": {
+            "description": "Successful orchestrator response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route or graph entity not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Operation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pattern-extraction/status": {
+      "get": {
+        "tags": [
+          "Graph · Pattern Extraction"
+        ],
+        "x-api-area": "graph",
+        "operationId": "get_api_pattern_extraction_status",
+        "summary": "Inspect pattern extraction status",
+        "description": "Returns the active/last managed extractor process and the latest graph-resident PatternExtractionRun for both targets from Neo4j (neo4j for web-ts, telegram-macos for macos-swift), including measured counts. Current verified v3 template runs: web-ts 172 instances over 169 functions; macos-swift 2,919 instances over 2,572 functions. Results are composite Cypher findings only; there are no JSONL or summary files. Query tailLog/tailLines adds a bounded extractor log tail. Read-only.",
+        "parameters": [
+          {
+            "name": "tailLog",
+            "in": "query",
+            "required": false,
+            "description": "Include a bounded tail of the active/last pattern extractor log.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "tailLines",
+            "in": "query",
+            "required": false,
+            "description": "Include the last 1..200 log lines; implies tailLog.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful orchestrator response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route or graph entity not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Operation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pattern-extraction/library": {
+      "get": {
+        "tags": [
+          "Graph · Pattern Extraction"
+        ],
+        "x-api-area": "graph",
+        "operationId": "get_api_pattern_extraction_library",
+        "summary": "Read the composite pattern library",
+        "description": "Returns the frozen graphKoda.pattern-library 3.0.0: primitive role lexicon, topologies and 7 composite rule declarations. Each rule references a parameterized Cypher template (role_cooccurrence, receiver_write_cooccurrence or nested_object_spread), required roles or params, target languages, components and detector neo4j_cypher_subgraph. Rules combine existing graph primitives into subgraphs; no atomic collection calls and no generated expected-instance list are present. Each instance records the matching rule id, primitive roles and evidence node stable IDs.",
+        "responses": {
+          "200": {
+            "description": "Successful orchestrator response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route or graph entity not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Operation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pattern-extraction/instances": {
+      "get": {
+        "tags": [
+          "Graph · Pattern Extraction"
+        ],
+        "x-api-area": "graph",
+        "operationId": "get_api_pattern_extraction_instances",
+        "summary": "Read recognized pattern instances",
+        "description": "Bounded read directly from the Neo4j result graph: PatternExtractionRun -[:PRODUCED]-> PatternInstance with AlgorithmInstance/DesignPatternInstance additional labels. target is required (web-ts or macos-swift); optional patternId, category, fnStableId filter nodes; limit is 1..500 (default 50) and offset is nonnegative. Every item includes patternId/category, scope function, roles (rolesJson), ruleId, evidenceIds and source evidence obtained through EVIDENCE relationships. This endpoint is read-only and never reads JSONL.",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "query",
+            "required": true,
+            "description": "Canonical syntax graph: web-ts or macos-swift.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "patternId",
+            "in": "query",
+            "required": false,
+            "description": "Exact recognized pattern/algorithm rule id from the library.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "description": "algorithm or design-pattern.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fnStableId",
+            "in": "query",
+            "required": false,
+            "description": "Exact enclosing function stable id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Page size 1..500; default 50.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Nonnegative offset; default 0.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful orchestrator response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route or graph entity not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Operation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/actions/pattern-extraction/run": {
+      "post": {
+        "tags": [
+          "Graph · Pattern Extraction"
+        ],
+        "x-api-area": "graph",
+        "operationId": "post_api_actions_pattern_extraction_run",
+        "summary": "Run extractor 1.5 composite Cypher subgraph recognition",
+        "description": "Starts the deterministic Python orchestrator as a single managed background process for all or one of web-ts/macos-swift. It instantiates the v3 parameterized Cypher templates directly against primitives already in Neo4j and writes only composite results: PatternInstance (+AlgorithmInstance or DesignPatternInstance), PatternRule and PatternExtractionRun, with PRODUCED/INSTANCE_OF/HAS_PATTERN/EVIDENCE relationships. No DuckDB, no LLM, no result files, no graph re-extraction and no atomic system/library-call instances. The previous pattern subgraph for the target is replaced idempotently; source syntax nodes are not modified. Returns 409 while another pattern run is active; 404 when the library is missing.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatternExtractionRunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful orchestrator response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route or graph entity not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another pattern extraction operation is active."
+          },
+          "500": {
+            "description": "Operation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/actions/pattern-extraction/stop": {
+      "post": {
+        "tags": [
+          "Graph · Pattern Extraction"
+        ],
+        "x-api-area": "graph",
+        "operationId": "post_api_actions_pattern_extraction_stop",
+        "summary": "Stop active pattern extraction",
+        "description": "Stops the process tree of the active managed extractor 1.5 run (taskkill /T on Windows, process-group SIGTERM on POSIX). Idempotent; does not delete the completed graph pattern subgraph. Rerunning the extractor replaces that target subgraph.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenericObject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful orchestrator response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route or graph entity not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another pattern extraction operation is active."
+          },
+          "500": {
+            "description": "Operation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/annotations/graphql/schema": {
       "get": {
         "tags": [
@@ -7535,6 +7961,22 @@
             "maximum": 500000,
             "default": 100000,
             "description": "Rows per Neo4j transaction for the isolated telegram-macos import."
+          }
+        }
+      },
+      "PatternExtractionRunRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "target": {
+            "type": "string",
+            "enum": [
+              "all",
+              "web-ts",
+              "macos-swift"
+            ],
+            "default": "all",
+            "description": "Canonical syntax graph(s) to scan with the frozen pattern library. Default all."
           }
         }
       },

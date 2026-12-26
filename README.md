@@ -180,6 +180,13 @@ npm run graph:neo4j:macos:status
 Каталог по умолчанию: `C:\GitHub\graphKoda-data\telegram-macos`. Модель, флаги,
 ограничения и метрики полного прогона — в README экстрактора.
 
+Swift-экстрактор также размечает primitive-слой: системные вызовы получают
+`:System`/`:SystemPrimitive` (`systemPrimitive=true`, `primitiveFamily`),
+Call-узлы — `primitiveName`/`receiverRoot`, а в граф пишутся связи
+`RECEIVER_CALL` (цепочка вызовов через receiver) и `LEXICAL_NEXT` (лексический
+порядок вызовов в `Fn`). Это примитивы первого слоя, не `PatternInstance`;
+extractor 1.5 ищет их композиции.
+
 ### HTTP API оркестратора
 
 В OpenAPI/Swagger добавлены два раздела (`Infrastructure · macOS Extraction`
@@ -200,19 +207,32 @@ npm run graph:neo4j:macos:status
 `/api/openapi.json`. Подробности — в
 [`graph/static-extract/swift/README.md`](graph/static-extract/swift/README.md#оркестратор-api).
 
-## ProcessModel v0: процессы из логики
+## ProcessModel v0/v1: процессы из логики
 
 Языконезависимый слой над evidence-графами: `states`, `steps`, `logicAtoms`,
 сопоставление только по семантическим атомам (без имён функций, AST-меток и
-LLM). Первый пилот `user.update`:
+LLM). v0 — множество семантических атомов; v1 — дерево процессов, flow с
+ветвями, контракты и port coverage. Первый пилот `user.update`:
 
 - macOS/Swift reference ↔ web/TS legacy;
 - 4/4 общих core-атома: `guard.min_preserves_full`,
   `transform.merge_user_snapshot`, `conditional.contact_update`,
   `effect.persist_user_record`;
 - reference-only: story subscriptions + presence; legacy-only: identity
-  validation + omit undefined;
-- all-atoms Jaccard 0.5, required-core coverage 100% / 100%.
+  validation, omit undefined и deep-equal username skip;
+- v0: all-atoms Jaccard 0.4444, required-core coverage 100% / 100%.
+
+v1 для `user.update`:
+
+- macOS reference: 12 узлов (8 step/decision), 13 flow-рёбер (7 `BRANCH`),
+  5 state slots;
+- legacy TS: 14 узлов (9 step/decision), 14 flow-рёбер (8 `BRANCH`), 3 state slots;
+- реальные ветви: min/full merge, contact gate, story visibility, legacy early
+  exits, identity validation, cleanup undefined, contact-list path;
+- `portContract.v1.json`: required-core node coverage 4/4; явные parity gaps —
+  `story_visibility_changed`, `apply_story_visibility`, `update_presence`;
+- сравнение пока `node-and-contract-coverage`, не полная path/bisimulation
+  эквивалентность.
 
 Loom уже разбирается как UI-процессы: 922 production-документа, 3066
 `on`-хендлеров, 8335 вызовов. Явные `implementAction`/`implementAsync`
@@ -224,6 +244,63 @@ Loom уже разбирается как UI-процессы: 922 production-д
 .\.venv\Scripts\python.exe graph\process-model\build_process_model.py
 .\.venv\Scripts\python.exe -m unittest discover -s graph\process-model -p 'test_*.py' -v
 ```
+
+## Extractor 1.5: композитные паттерны и алгоритмы в Neo4j
+
+Детерминированный Cypher-слой поверх уже размеченных примитивов графа.
+Паттерном считается только комбинация/подграф из нескольких примитивных
+вызовов или структурных узлов; одиночные системные вызовы
+(`map`, `filter`, `append`, `contains` и т.п.) остаются примитивами первого
+экстрактора и больше не выпускаются как `PatternInstance`. DuckDB в этом
+этапе не используется; LLM не вызывается. Подробности —
+[`graph/pattern-extract/README.md`](graph/pattern-extract/README.md).
+
+```powershell
+.\.venv\Scripts\python.exe graph\pattern-extract\extract.py --target all
+.\.venv\Scripts\python.exe -m unittest discover -s graph\pattern-extract -p 'test_*.py' -v
+```
+
+Текущие результаты v3 (только композитные находки):
+
+| target | rules evaluated | functions matched | instances |
+|---|---:|---:|---:|
+| `web-ts` | 7 | 169 | 172 |
+| `macos-swift` | 6 | 2 572 | 2 919 |
+
+- 7 правил: 5 algorithm + 2 design-pattern;
+- library `pattern-library.v3.json`: параметризованные шаблоны
+  `role_cooccurrence`, `receiver_write_cooccurrence`,
+  `nested_object_spread` в `graph/pattern-extract/templates/*.cypher`;
+- lexicon ролей и топологии `same_scope` / `same_receiver_exact` /
+  `same_receiver_root`; текущие 7 seed-правил используют `same_scope`;
+- `distill_candidates.py` + `candidates.seed.json` — детерминированная
+  проверка кандидатов для LLM-дистилляции; отчёт
+  `graphKoda-data/logs/pattern-extract/candidate-report.json`;
+- алгоритмы: `algorithm.set.reconcile` и четыре пайплайна
+  `algorithm.pipeline.{filter_map,filter_fold,map_fold,sort_unique}`;
+- паттерны: `pattern.unit_of_work.transactional_write` и
+  `pattern.immutable_nested_update`;
+- старые атомарные правила `algorithm.collection.*`, `pattern.observer.subscription`
+  и их результаты удалены из библиотеки и обоих графов;
+- результат в графе: `PatternInstance` (+ `AlgorithmInstance` /
+  `DesignPatternInstance`), `PatternRule`, `PatternExtractionRun`;
+  связи `PRODUCED`, `INSTANCE_OF`, `HAS_PATTERN`, `EVIDENCE {role}`;
+  web-ts → database `neo4j`, macos-swift → `telegram-macos`; файловых
+  результатов больше нет.
+
+Оркестратор (OpenAPI/Swagger + gateway catalog):
+
+- `GET /api/pattern-extraction/plan`
+- `GET /api/pattern-extraction/status`
+- `GET /api/pattern-extraction/library`
+- `GET /api/pattern-extraction/instances`
+- `POST /api/actions/pattern-extraction/run`
+- `POST /api/actions/pattern-extraction/stop`
+
+`POST run` принимает `{"target":"all"|"web-ts"|"macos-swift"}` и запускает
+шаблоны библиотеки v3 напрямую по существующему графу. `/status` и
+`/instances` читают Neo4j. Это слой композитной разметки паттернов/алгоритмов,
+а не готовая ProcessModel v1.
 
 ## CodeQL
 

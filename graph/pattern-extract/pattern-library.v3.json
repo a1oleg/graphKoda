@@ -1,0 +1,242 @@
+{
+  "schema": "graphKoda.patternLibrary.v3",
+  "id": "graphKoda.pattern-library",
+  "version": "3.0.0",
+  "title": "Parameterized Cypher templates for composite patterns and algorithms",
+  "scope": "Templates over existing Neo4j primitives; atomic system/library calls are never PatternInstance results. Same-scope is the current seed topology; same-receiver variants are searchable via template parameters.",
+  "persistence": "neo4j-cypher-only",
+  "duckdbUsed": false,
+  "templates": {
+    "role_cooccurrence": "templates/role_cooccurrence.cypher",
+    "receiver_write_cooccurrence": "templates/receiver_write_cooccurrence.cypher",
+    "nested_object_spread": "templates/nested_object_spread.cypher"
+  },
+  "primitiveRoles": {
+    "membership": {
+      "names": [
+        "has",
+        "includes",
+        "contains"
+      ],
+      "suffixes": [
+        "contains"
+      ]
+    },
+    "addition": {
+      "names": [
+        "add",
+        "insert",
+        "append",
+        "push"
+      ]
+    },
+    "removal": {
+      "names": [
+        "remove",
+        "removeall",
+        "removevalue",
+        "delete",
+        "clear",
+        "removefirst",
+        "removelast",
+        "removewhere",
+        "removesubrange",
+        "pop"
+      ]
+    },
+    "filter": {
+      "names": [
+        "filter"
+      ]
+    },
+    "map": {
+      "names": [
+        "map",
+        "flatmap",
+        "compactmap",
+        "mapvalues"
+      ]
+    },
+    "fold": {
+      "names": [
+        "reduce",
+        "fold",
+        "scan"
+      ]
+    },
+    "sort": {
+      "names": [
+        "sort",
+        "sorted",
+        "sortby"
+      ]
+    },
+    "unique": {
+      "names": [
+        "unique",
+        "uniquebyfield",
+        "distinct",
+        "uniqued"
+      ]
+    },
+    "lookup": {
+      "names": [
+        "get",
+        "find",
+        "lookup",
+        "first"
+      ]
+    }
+  },
+  "topologies": {
+    "same_scope": "all required roles anywhere in one Fn",
+    "same_receiver_exact": "all required roles share one trimmed receiver expression in one Fn",
+    "same_receiver_root": "all required roles share the first receiver root identifier in one Fn"
+  },
+  "rules": [
+    {
+      "id": "algorithm.set.reconcile",
+      "category": "algorithm",
+      "title": "Set reconciliation",
+      "description": "Composite algorithm: one function combines membership probes with both addition and removal primitives; only this co-occurrence subgraph is a pattern.",
+      "detector": "neo4j_cypher_subgraph",
+      "appliesTo": [
+        "web-ts",
+        "macos-swift"
+      ],
+      "template": "role_cooccurrence",
+      "topology": "same_scope",
+      "roles": [
+        "membership",
+        "addition",
+        "removal"
+      ],
+      "components": [
+        "membership",
+        "addition",
+        "removal"
+      ]
+    },
+    {
+      "id": "algorithm.pipeline.filter_map",
+      "category": "algorithm",
+      "title": "Filter-then-map pipeline",
+      "description": "Composite algorithm: one function contains filter and mapping primitives; their co-occurrence subgraph is a pipeline motif.",
+      "detector": "neo4j_cypher_subgraph",
+      "appliesTo": [
+        "web-ts",
+        "macos-swift"
+      ],
+      "template": "role_cooccurrence",
+      "topology": "same_scope",
+      "roles": [
+        "filter",
+        "map"
+      ],
+      "components": [
+        "filter",
+        "map"
+      ]
+    },
+    {
+      "id": "algorithm.pipeline.filter_fold",
+      "category": "algorithm",
+      "title": "Filter-then-fold pipeline",
+      "description": "Composite algorithm: one function contains filter and reduction/fold primitives; their co-occurrence subgraph is a filter-and-aggregate motif.",
+      "detector": "neo4j_cypher_subgraph",
+      "appliesTo": [
+        "web-ts",
+        "macos-swift"
+      ],
+      "template": "role_cooccurrence",
+      "topology": "same_scope",
+      "roles": [
+        "filter",
+        "fold"
+      ],
+      "components": [
+        "filter",
+        "fold"
+      ]
+    },
+    {
+      "id": "algorithm.pipeline.sort_unique",
+      "category": "algorithm",
+      "title": "Sort-and-deduplicate pipeline",
+      "description": "Composite algorithm: one function combines ordering and uniqueness primitives; their co-occurrence subgraph is a sort-and-deduplicate motif.",
+      "detector": "neo4j_cypher_subgraph",
+      "appliesTo": [
+        "web-ts",
+        "macos-swift"
+      ],
+      "template": "role_cooccurrence",
+      "topology": "same_scope",
+      "roles": [
+        "sort",
+        "unique"
+      ],
+      "components": [
+        "sort",
+        "unique"
+      ]
+    },
+    {
+      "id": "algorithm.pipeline.map_fold",
+      "category": "algorithm",
+      "title": "Map-then-fold pipeline",
+      "description": "Composite algorithm: one function combines mapping and reduction/fold primitives; their co-occurrence subgraph is a transform-and-aggregate motif.",
+      "detector": "neo4j_cypher_subgraph",
+      "appliesTo": [
+        "web-ts",
+        "macos-swift"
+      ],
+      "template": "role_cooccurrence",
+      "topology": "same_scope",
+      "roles": [
+        "map",
+        "fold"
+      ],
+      "components": [
+        "map",
+        "fold"
+      ]
+    },
+    {
+      "id": "pattern.unit_of_work.transactional_write",
+      "category": "design-pattern",
+      "title": "Unit-of-work transactional writes",
+      "description": "Composite design pattern: one function makes at least two write-like calls on a transaction receiver; only this multi-call unit-of-work subgraph is classified.",
+      "detector": "neo4j_cypher_subgraph",
+      "appliesTo": [
+        "web-ts",
+        "macos-swift"
+      ],
+      "template": "receiver_write_cooccurrence",
+      "params": {
+        "receiverName": "transaction",
+        "nameRegex": "^(?:set|update|replace|insert|remove|clear|delete|write|save|put|append|add)[A-Z_].*",
+        "minMatches": 2
+      },
+      "components": [
+        "writes>=2"
+      ]
+    },
+    {
+      "id": "pattern.immutable_nested_update",
+      "category": "design-pattern",
+      "title": "Immutable nested update",
+      "description": "Composite structural pattern: an object-construction subgraph contains a spread followed by a nested object spread; only the nested shape is a pattern.",
+      "detector": "neo4j_cypher_subgraph",
+      "appliesTo": [
+        "web-ts"
+      ],
+      "template": "nested_object_spread",
+      "params": {
+        "regex": "[\\s\\S]*\\{\\s*\\.\\.\\.\\s*[A-Za-z_$][\\w$]*\\s*,[\\s\\S]{0,500}?:\\s*\\{\\s*\\.\\.\\.[\\s\\S]*"
+      },
+      "components": [
+        "nested object spread"
+      ]
+    }
+  ]
+}

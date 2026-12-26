@@ -5,6 +5,10 @@ import path from 'node:path';
 import test from 'node:test';
 import { createSwiftParser, buildSwiftIndex } from './indexer.mjs';
 import { SwiftGraphEmitter } from './emitter.mjs';
+import {
+  classifySwiftSystemPrimitive,
+  receiverRootOf,
+} from './primitiveClassifier.mjs';
 
 async function extract(files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'graphkoda-swift-test-'));
@@ -192,6 +196,83 @@ test('computed _modify accessor owns local bindings and does not leak them as ty
     assert.ok(entities.some(entity => entity.stableId === edge.fromId), `missing from endpoint ${edge.fromId}`);
     assert.ok(entities.some(entity => entity.stableId === edge.toId), `missing to endpoint ${edge.toId}`);
   }
+});
+
+test('classifies Swift stdlib collection primitives without relabelling workspace methods', async () => {
+  const { entities } = await extract({
+    'Box.swift': [
+      'struct Box {',
+      '    func map(_ value: Int) -> Int { value }',
+      '}',
+      '',
+    ].join('\n'),
+    'Use.swift': [
+      'func analyze(items: [Int], box: Box) {',
+      '    let xs = items.filter { $0 > 0 }.map { $0 * 2 }',
+      '    xs.append(1)',
+      '    xs.contains(2)',
+      '    _ = box.map(1)',
+      '}',
+      '',
+    ].join('\n'),
+  });
+  const calls = entities.filter(entity => entity.props.swiftKind === 'Call');
+  const find = name => calls.find(call => call.props.name === name);
+  for (const name of ['filter', 'map', 'append', 'contains']) {
+    const call = calls.find(item => item.props.name === name && item.props.targetTypeStableId === undefined && item.props.resolutionStatus !== 'resolved');
+    assert.ok(call, `missing call ${name}`);
+    assert.equal(call.props.systemPrimitive, true, `${name} must be a SystemPrimitive`);
+    assert.ok(call.labels.includes('System') && call.labels.includes('SystemPrimitive'));
+    assert.equal(call.props.primitiveFamily, 'collection');
+    assert.equal(call.props.primitiveName, name);
+    assert.ok(call.props.primitiveEvidence);
+  }
+  assert.equal(find('append').props.receiverRoot, 'xs');
+  const workspaceMap = calls.find(call => call.props.name === 'map' && call.props.resolutionStatus === 'resolved');
+  assert.ok(workspaceMap, 'Box.map call must resolve to workspace declaration');
+  assert.equal(workspaceMap.props.systemPrimitive, undefined);
+  assert.equal(workspaceMap.labels.includes('SystemPrimitive'), false);
+  assert.equal(workspaceMap.props.primitiveName, 'map');
+});
+
+test('adds receiver-call dataflow and lexical call-order edges for Swift chains', async () => {
+  const { entities, relationships } = await extract({
+    'Chain.swift': [
+      'func run(items: [Int]) {',
+      '    let xs = items.filter { $0 > 0 }.map { $0 * 2 }',
+      '    xs.append(1)',
+      '    xs.contains(2)',
+      '}',
+      '',
+    ].join('\n'),
+  });
+  const calls = entities.filter(entity => entity.props.swiftKind === 'Call');
+  const filter = calls.find(call => call.props.name === 'filter');
+  const map = calls.find(call => call.props.name === 'map');
+  assert.ok(filter && map);
+  assert.ok(relationships.some(edge =>
+    edge.type === 'RECEIVER_CALL' && edge.fromId === map.stableId && edge.toId === filter.stableId));
+  assert.equal(receiverRootOf('transition.inserted.filter { $0 }'), 'transition');
+  const orderEdges = relationships.filter(edge => edge.type === 'LEXICAL_NEXT' && edge.props.orderBasis === 'start-position');
+  assert.ok(orderEdges.length >= 3, 'calls in one Fn must be linked in lexical order');
+  assert.ok(orderEdges.some(edge => edge.fromId === filter.stableId || edge.toId === filter.stableId));
+  assert.ok(orderEdges.every(edge => entities.some(entity => entity.stableId === edge.fromId) && entities.some(entity => entity.stableId === edge.toId)));
+});
+
+test('primitive classifier rejects resolved workspace targets and understands system types', () => {
+  assert.equal(receiverRootOf('self.items.first'), 'self');
+  assert.deepEqual(classifySwiftSystemPrimitive({ calleeName: 'map', hasResolvedTarget: true }), {
+    isSystemPrimitive: false, evidence: 'workspace-target',
+  });
+  const collection = classifySwiftSystemPrimitive({ calleeName: 'append', receiverTypeBase: 'Array<Int>' });
+  assert.equal(collection.isSystemPrimitive, true);
+  assert.equal(collection.family, 'collection');
+  const string = classifySwiftSystemPrimitive({ calleeName: 'hasPrefix', receiverTypeBase: 'String' });
+  assert.equal(string.family, 'string');
+  const constructor = classifySwiftSystemPrimitive({ calleeName: 'Set', isConstructor: true });
+  assert.equal(constructor.isSystemPrimitive, true);
+  assert.equal(constructor.evidence, 'stdlib-type');
+  assert.equal(classifySwiftSystemPrimitive({ calleeName: 'customThing' }).isSystemPrimitive, false);
 });
 
 function edgeOwner(relationships, entity, ownerId) {

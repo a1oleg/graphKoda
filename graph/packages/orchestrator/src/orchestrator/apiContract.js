@@ -27,6 +27,7 @@ const AREA_BY_TAG = {
   'Infrastructure · macOS Neo4j': 'infrastructure',
   'Infrastructure · Services': 'infrastructure',
   'Graph · Analysis': 'graph',
+  'Graph · Pattern Extraction': 'graph',
   'Graph · Annotations': 'graph',
   'Graph · Diagrams': 'graph',
   'Graph · Functions': 'graph',
@@ -43,6 +44,7 @@ const TAGS = [
   ['Infrastructure · macOS Neo4j', 'Inspect the isolated telegram-macos graph database and import the canonical Swift DuckDB/Parquet catalog into it. The web database neo4j is never targeted.'],
   ['Infrastructure · Services', 'Lifecycle actions for local dev, browser, relay, Redis and Neo4j services.'],
   ['Graph · Analysis', 'Derived levels, annotation candidate evidence, unresolved references and external-affector queries over the materialized graph.'],
+  ['Graph · Pattern Extraction', 'Deterministic extractor 1.5: pattern/algorithm instances recognized over the existing TypeScript and Swift syntax graphs. Frozen rule library, evidence-backed instances and no LLM call.'],
   ['Graph · Annotations', 'Graph-first annotation storage, resolution and job workflows.'],
   ['Graph · Diagrams', 'draw.io generation and annotation synchronization.'],
   ['Graph · Functions', 'Function-flow graph loading and rendering.'],
@@ -89,6 +91,12 @@ const GROUPS = [
   ['Graph · Analysis', 'POST', ['/api/graph/annotation-inventory/audit/run']],
   ['Graph · Analysis', 'POST', ['/api/graph/ranking/run', '/api/graph/ranking/persist', '/api/graph/ranking/recover']],
   ['Graph · Analysis', 'POST', ['/api/graph/external-affectors', '/api/graph/extractor-integrity/check']],
+  ['Graph · Pattern Extraction', 'GET', [
+    '/api/pattern-extraction/plan', '/api/pattern-extraction/status', '/api/pattern-extraction/library', '/api/pattern-extraction/instances',
+  ]],
+  ['Graph · Pattern Extraction', 'POST', [
+    '/api/actions/pattern-extraction/run', '/api/actions/pattern-extraction/stop',
+  ]],
   ['Graph · Annotations', 'GET', [
     '/api/annotations/graphql/schema', '/api/graphql/schema',
     '/api/graph/annotation-profiles', '/api/graph/annotations', '/api/annotation-jobs/{jobId}',
@@ -124,6 +132,12 @@ const GROUPS = [
 ];
 
 const DETAILS = {
+  'GET /api/pattern-extraction/plan': ['Describe extractor 1.5 composite pattern recognition', 'Returns the deterministic Cypher-native composite recognizer plan for web-ts and macos-swift, the frozen v3 parameterized-template library, primitive role lexicon, topologies and Neo4j graph targets. Extractor 1.5 recognizes only combinations/subgraphs of primitives already present in Neo4j. Atomic system/library calls (map, filter, append, contains and similar) stay base-graph primitives and are never emitted as PatternInstance by this extractor. DuckDB is not used in this stage. Results live in Neo4j as PatternInstance/AlgorithmInstance/DesignPatternInstance, PatternRule and PatternExtractionRun with PRODUCED, INSTANCE_OF, HAS_PATTERN and EVIDENCE relationships. No result files, no LLM.'],
+  'GET /api/pattern-extraction/status': ['Inspect pattern extraction status', 'Returns the active/last managed extractor process and the latest graph-resident PatternExtractionRun for both targets from Neo4j (neo4j for web-ts, telegram-macos for macos-swift), including measured counts. Current verified v3 template runs: web-ts 172 instances over 169 functions; macos-swift 2,919 instances over 2,572 functions. Results are composite Cypher findings only; there are no JSONL or summary files. Query tailLog/tailLines adds a bounded extractor log tail. Read-only.'],
+  'GET /api/pattern-extraction/library': ['Read the composite pattern library', 'Returns the frozen graphKoda.pattern-library 3.0.0: primitive role lexicon, topologies and 7 composite rule declarations. Each rule references a parameterized Cypher template (role_cooccurrence, receiver_write_cooccurrence or nested_object_spread), required roles or params, target languages, components and detector neo4j_cypher_subgraph. Rules combine existing graph primitives into subgraphs; no atomic collection calls and no generated expected-instance list are present. Each instance records the matching rule id, primitive roles and evidence node stable IDs.'],
+  'GET /api/pattern-extraction/instances': ['Read recognized pattern instances', 'Bounded read directly from the Neo4j result graph: PatternExtractionRun -[:PRODUCED]-> PatternInstance with AlgorithmInstance/DesignPatternInstance additional labels. target is required (web-ts or macos-swift); optional patternId, category, fnStableId filter nodes; limit is 1..500 (default 50) and offset is nonnegative. Every item includes patternId/category, scope function, roles (rolesJson), ruleId, evidenceIds and source evidence obtained through EVIDENCE relationships. This endpoint is read-only and never reads JSONL.'],
+  'POST /api/actions/pattern-extraction/run': ['Run extractor 1.5 composite Cypher subgraph recognition', 'Starts the deterministic Python orchestrator as a single managed background process for all or one of web-ts/macos-swift. It instantiates the v3 parameterized Cypher templates directly against primitives already in Neo4j and writes only composite results: PatternInstance (+AlgorithmInstance or DesignPatternInstance), PatternRule and PatternExtractionRun, with PRODUCED/INSTANCE_OF/HAS_PATTERN/EVIDENCE relationships. No DuckDB, no LLM, no result files, no graph re-extraction and no atomic system/library-call instances. The previous pattern subgraph for the target is replaced idempotently; source syntax nodes are not modified. Returns 409 while another pattern run is active; 404 when the library is missing.'],
+  'POST /api/actions/pattern-extraction/stop': ['Stop active pattern extraction', 'Stops the process tree of the active managed extractor 1.5 run (taskkill /T on Windows, process-group SIGTERM on POSIX). Idempotent; does not delete the completed graph pattern subgraph. Rerunning the extractor replaces that target subgraph.'],
   'GET /api/graph/extractor-integrity/rules': ['List abstract extractor integrity rules', 'Returns graph-only Cypher checks for extractor/model correctness and the step-integrity obligations that remain unknown. No diagram, renderer or layout input participates.'],
   'POST /api/graph/extractor-integrity/check': ['Check extractor integrity in the graph', 'Runs read-only abstract Cypher checks over the materialized source graph: primitive contracts, assignment producer/write/target evidence, flow-block boundaries and parent references, receiver occurrences, method proxies, invalid self-edges, missing function owners, execution-owner gaps, syntax-kind metadata loss, provenance links/checkout drift and argument metadata. Optional fnStableId scopes the checks to one function; no diagram is required.'],
   'GET /api/graph/annotation-inventory/plan': ['Describe annotation inventory', 'Versioned candidate rules, evidence and limitations. Not a certified annotation generation queue.'],
@@ -195,6 +209,7 @@ const BODY_SCHEMA_BY_KEY = {
   'POST /api/actions/finalize-extract-stage': 'FinalizeExtractStageRequest',
   'POST /api/actions/macos/run-extract': 'MacosExtractRequest',
   'POST /api/actions/macos/import': 'MacosImportRequest',
+  'POST /api/actions/pattern-extraction/run': 'PatternExtractionRunRequest',
   'POST /api/actions/reset-graph-database': 'GraphResetRequest',
   'POST /api/graph/annotations/resolve': 'AnnotationResolveRequest',
   'POST /api/graph/annotations/workflow/start': 'AnnotationWorkflowRequest',
@@ -238,6 +253,18 @@ const QUERY_PARAMETERS = {
   '/api/macos/extract/status': [
     ['tailLog', 'boolean', false, 'Include a bounded tail (last 24 KB) of the active/last macOS extraction or import log.'],
     ['tailLines', 'integer', false, 'Include the last 1..200 log lines; implies tailLog. Values outside 1..200 are rejected with 400.'],
+  ],
+  '/api/pattern-extraction/status': [
+    ['tailLog', 'boolean', false, 'Include a bounded tail of the active/last pattern extractor log.'],
+    ['tailLines', 'integer', false, 'Include the last 1..200 log lines; implies tailLog.'],
+  ],
+  '/api/pattern-extraction/instances': [
+    ['target', 'string', true, 'Canonical syntax graph: web-ts or macos-swift.'],
+    ['patternId', 'string', false, 'Exact recognized pattern/algorithm rule id from the library.'],
+    ['category', 'string', false, 'algorithm or design-pattern.'],
+    ['fnStableId', 'string', false, 'Exact enclosing function stable id.'],
+    ['limit', 'integer', false, 'Page size 1..500; default 50.'],
+    ['offset', 'integer', false, 'Nonnegative offset; default 0.'],
   ],
   '/api/graph/annotations': [
     ['stableId', 'string', false, 'Filter annotations by graph stableId.'],
@@ -384,6 +411,15 @@ const schemas = {
       batchSize: { type: 'integer', minimum: 1000, maximum: 500000, default: 100000, description: 'Rows per Neo4j transaction for the isolated telegram-macos import.' },
     },
   },
+  PatternExtractionRunRequest: {
+    type: 'object', additionalProperties: false,
+    properties: {
+      target: {
+        type: 'string', enum: ['all', 'web-ts', 'macos-swift'], default: 'all',
+        description: 'Canonical syntax graph(s) to scan with the frozen pattern library. Default all.',
+      },
+    },
+  },
   GraphResetRequest: {
     type: 'object', required: ['confirm'], properties: { confirm: { const: 'RESET_GRAPH' } }, additionalProperties: false,
   },
@@ -448,6 +484,9 @@ function openApiOperation(operation) {
       } : {}),
       ...(['/api/actions/macos/run-extract', '/api/actions/macos/import'].includes(operation.path) ? {
         409: { description: 'Another macOS extraction/import operation is active.' },
+      } : {}),
+      ...(operation.path.startsWith('/api/actions/pattern-extraction/') ? {
+        409: { description: 'Another pattern extraction operation is active.' },
       } : {}),
       200: { description: 'Successful orchestrator response.', content: { 'application/json': { schema: { $ref: '#/components/schemas/GenericSuccess' } } } },
       400: { description: 'Invalid request.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },

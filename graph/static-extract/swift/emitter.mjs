@@ -11,6 +11,7 @@ import {
   parseParameterNode,
 } from './syntax.mjs';
 import { propertyDescriptorsFromNode } from './indexer.mjs';
+import { classifySwiftSystemPrimitive, receiverRootOf } from './primitiveClassifier.mjs';
 
 export const SWIFT_SOURCE = 'semantic/functionFlowGraph';
 export const SWIFT_LANGUAGE = 'swift';
@@ -160,6 +161,7 @@ export class SwiftGraphEmitter {
       calls: 0, callResolution: { resolved: 0, constructor: 0, ambiguous: 0, unresolved: 0 },
       callResolutionReasons: {}, resolvedCallTargetsInFile: 0,
       unresolvedCallNames: {},
+      systemPrimitiveCalls: 0, systemPrimitiveFamilies: {}, systemPrimitiveEvidence: {},
     };
     this._typeScoreCache = new Map();
   }
@@ -935,10 +937,22 @@ export class SwiftGraphEmitter {
       }
     }
     const labels = info.labels ?? callArgumentLabels(node);
+    const primitive = classifySwiftSystemPrimitive({
+      calleeName,
+      receiverTypeBase: info.receiverType ?? null,
+      hasResolvedTarget: Boolean(info.target),
+      hasWorkspaceTypeTarget: Boolean(info.typeTarget),
+      isConstructor: info.kind === 'constructor' || info.status === 'constructor',
+    });
+    const callLabels = primitive.isSystemPrimitive
+      ? [...CALL_LABELS, 'System', 'SystemPrimitive']
+      : [...CALL_LABELS];
     const props = {
       ...locationProps(file, node),
       name: calleeName, label: calleeName,
       calleeName, receiverText,
+      primitiveName: calleeName === '?' ? '' : calleeName.toLowerCase(),
+      receiverRoot: receiverRootOf(receiverText),
       argumentsCount: labels.length,
       // Neo4j cannot store collections containing null. Use an empty label
       // string for positional arguments and mark trailing closures separately.
@@ -955,11 +969,29 @@ export class SwiftGraphEmitter {
       parentFnStableId: ctx.enclosingFnId,
       canonical: true, sourceCoverage: 'syntax-extracted',
       annotationKind: 'Call',
+      ...(primitive.isSystemPrimitive ? {
+        systemPrimitive: true,
+        primitiveFamily: primitive.family,
+        primitiveEvidence: primitive.evidence,
+      } : {}),
     };
     if (ctx.nearestClosureId) props.enclosingClosureStableId = ctx.nearestClosureId;
-    this.addNode(id, CALL_LABELS, 'Call', props);
+    this.addNode(id, callLabels, 'Call', props);
+    if (ctx.callSites) ctx.callSites.push({
+      id, parentFnStableId: ctx.enclosingFnId,
+      startLine: props.startLine, startColumn: props.startColumn,
+      endLine: props.endLine, endColumn: props.endColumn,
+    });
     this.addEdge('AST_CHILD', nearestEmittedId, id);
     if (ctx.enclosingFnId) this.addEdge('ENCLOSED_BY', id, ctx.enclosingFnId);
+    if (calleeNode?.type === 'navigation_expression') {
+      const { target } = memberFromNavigation(calleeNode);
+      if (target?.type === 'call_expression') {
+        this.addEdge('RECEIVER_CALL', id, stableIdFor(file, target), {
+          basis: 'receiver-call-expression',
+        });
+      }
+    }
     if (info.target) this.addEdge('CALLS', id, info.target.id, {
       resolutionKind: info.kind ?? null,
       calleeName,
@@ -967,6 +999,13 @@ export class SwiftGraphEmitter {
     });
     if (info.typeTarget) this.addEdge('INSTANTIATES', id, info.typeTarget.id, { via: info.target ? 'init' : 'constructor-call' });
     this.stats.calls += 1;
+    if (primitive.isSystemPrimitive) {
+      this.stats.systemPrimitiveCalls += 1;
+      this.stats.systemPrimitiveFamilies[primitive.family] =
+        (this.stats.systemPrimitiveFamilies[primitive.family] ?? 0) + 1;
+      this.stats.systemPrimitiveEvidence[primitive.evidence] =
+        (this.stats.systemPrimitiveEvidence[primitive.evidence] ?? 0) + 1;
+    }
     const status = info.status;
     this.stats.callResolution[status] = (this.stats.callResolution[status] ?? 0) + 1;
     if (status === 'unresolved' || status === 'ambiguous') {
@@ -1217,6 +1256,27 @@ export class SwiftGraphEmitter {
     }
   }
 
+  addLexicalNext(callSites) {
+    const byFn = new Map();
+    for (const site of callSites) {
+      if (!site.parentFnStableId) continue;
+      const list = byFn.get(site.parentFnStableId) ?? [];
+      list.push(site);
+      byFn.set(site.parentFnStableId, list);
+    }
+    for (const sites of byFn.values()) {
+      sites.sort((a, b) =>
+        a.startLine - b.startLine || a.startColumn - b.startColumn
+        || a.endLine - b.endLine || a.endColumn - b.endColumn
+        || a.id.localeCompare(b.id));
+      for (let index = 0; index + 1 < sites.length; index += 1) {
+        this.addEdge('LEXICAL_NEXT', sites[index].id, sites[index + 1].id, {
+          orderBasis: 'start-position', fromIndex: index, toIndex: index + 1,
+        });
+      }
+    }
+  }
+
   processFile(file, source, tree) {
     const fileInfo = this.index.files.get(file) ?? { module: 'Unknown', imports: [] };
     const rootScope = new Scope();
@@ -1226,6 +1286,7 @@ export class SwiftGraphEmitter {
       enclosingType: null, enclosingTypeNodeId: null,
       nearestClosureId: null, parentFnStableId: null,
       callCache: new Map(), typeCache: new Map(),
+      callSites: [],
     };
     // Import declarations are emitted explicitly; other top-level nodes walk
     // with no nearest emitted AST parent.
@@ -1233,6 +1294,7 @@ export class SwiftGraphEmitter {
       const child = tree.rootNode.namedChild(i);
       this.visitNode(child, ctx, null);
     }
+    this.addLexicalNext(ctx.callSites);
   }
 }
 

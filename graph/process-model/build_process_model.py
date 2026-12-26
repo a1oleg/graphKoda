@@ -18,6 +18,7 @@ from graph_facts import collect_logic_facts, resolve_catalog, summarize_fact_kin
 from loom_extractor import extract_loom_model
 from loom_host_linker import link_loom_model
 from process_model import SCHEMA, MODEL_VERSION, read_json, utc_now, write_json
+from process_model_v1 import V1_SCHEMA, V1_VERSION, build_user_update_v1_set
 from user_update_lift import build_user_update_process
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -80,6 +81,13 @@ def main() -> int:
     )
     write_json(pilot_dir / "alignment.json", alignment)
 
+    v1_reference, v1_legacy, port_contract = build_user_update_v1_set(
+        models["reference"], models["legacy"], alignment, raw_facts_by_side,
+    )
+    write_json(pilot_dir / "reference.v1.process.json", v1_reference)
+    write_json(pilot_dir / "legacy.v1.process.json", v1_legacy)
+    write_json(pilot_dir / "portContract.v1.json", port_contract)
+
     loom_source = source_root
     loom = extract_loom_model(loom_source, include_tests=False)
     write_json(out_dir / "loom" / "loom-model.json", loom)
@@ -102,6 +110,9 @@ def main() -> int:
             "reference": str(pilot_dir / "reference.process.json"),
             "legacy": str(pilot_dir / "legacy.process.json"),
             "alignment": str(pilot_dir / "alignment.json"),
+            "referenceV1": str(pilot_dir / "reference.v1.process.json"),
+            "legacyV1": str(pilot_dir / "legacy.v1.process.json"),
+            "portContractV1": str(pilot_dir / "portContract.v1.json"),
             "loom": str(out_dir / "loom" / "loom-model.json"),
             "loomHost": str(out_dir / "loom" / "loom-host-model.json"),
         },
@@ -162,6 +173,36 @@ def main() -> int:
                     for step in (sample_linked["steps"] if sample_linked else [])[:8]
                 ],
             } if sample_linked else None,
+        },
+        "userUpdateV1": {
+            "schema": V1_SCHEMA,
+            "modelVersion": V1_VERSION,
+            "reference": {
+                "id": v1_reference["id"],
+                "nodes": len(v1_reference["nodes"]),
+                "stepsOrDecisions": sum(1 for node in v1_reference["nodes"] if node["kind"] in {"step", "decision"}),
+                "flowEdges": len(v1_reference["flow"]["edges"]),
+                "branchEdges": sum(1 for edge in v1_reference["flow"]["edges"] if edge["kind"] == "BRANCH"),
+                "exits": v1_reference["flow"]["exits"],
+                "stateSlots": [slot["id"] for slot in v1_reference["stateSlots"]],
+            },
+            "legacy": {
+                "id": v1_legacy["id"],
+                "nodes": len(v1_legacy["nodes"]),
+                "stepsOrDecisions": sum(1 for node in v1_legacy["nodes"] if node["kind"] in {"step", "decision"}),
+                "flowEdges": len(v1_legacy["flow"]["edges"]),
+                "branchEdges": sum(1 for edge in v1_legacy["flow"]["edges"] if edge["kind"] == "BRANCH"),
+                "exits": v1_legacy["flow"]["exits"],
+                "stateSlots": [slot["id"] for slot in v1_legacy["stateSlots"]],
+            },
+            "portContract": {
+                "comparisonLevel": port_contract["comparisonLevel"],
+                "requiredCoreNodeIds": port_contract["requiredCoreNodeIds"],
+                "coveredRequiredCoreNodeIds": port_contract["targetCoverage"]["coveredRequiredCoreNodeIds"],
+                "missingRequiredCoreNodeIds": port_contract["targetCoverage"]["missingRequiredCoreNodeIds"],
+                "missingReferenceParityNodeIds": port_contract["targetCoverage"]["missingReferenceParityNodeIds"],
+                "acceptedTargetOnlyNodeIds": port_contract["acceptedTargetOnlyNodeIds"],
+            },
         },
     }
     write_json(out_dir / "summary.json", summary)

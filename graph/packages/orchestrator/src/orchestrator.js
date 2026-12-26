@@ -107,6 +107,14 @@ import {
   startMacosImport,
   stopMacosOperation,
 } from './orchestrator/macosExtraction.js';
+import {
+  getPatternExtractionLibrary,
+  getPatternExtractionPlan,
+  getPatternExtractionStatus,
+  listPatternInstances,
+  startPatternExtraction,
+  stopPatternExtraction,
+} from './orchestrator/patternExtraction.js';
 import { Fragment } from './orchestrator/fragment.js';
 import {
   completeAnnotation,
@@ -1684,6 +1692,39 @@ async function handleGet(requestUrl, response, context) {
     return;
   }
 
+  if (pathname === '/api/pattern-extraction/plan') {
+    sendJson(response, 200, getPatternExtractionPlan());
+    return;
+  }
+
+  if (pathname === '/api/pattern-extraction/status') {
+    const rawTailLines = searchParams.get('tailLines');
+    let tailLines = null;
+    if (rawTailLines !== null) {
+      if (!/^\d+$/.test(rawTailLines) || Number(rawTailLines) < 1 || Number(rawTailLines) > 200) {
+        throw new Error('tailLines must be an integer between 1 and 200.');
+      }
+      tailLines = Number(rawTailLines);
+    }
+    const tailLog = searchParams.get('tailLog') === '1' || searchParams.get('tailLog') === 'true';
+    sendJson(response, 200, await getPatternExtractionStatus(context.driver, {
+      tailLog: tailLog || tailLines !== null, tailLines,
+    }));
+    return;
+  }
+
+  if (pathname === '/api/pattern-extraction/library') {
+    const result = getPatternExtractionLibrary();
+    sendJson(response, result.ok ? 200 : 404, result);
+    return;
+  }
+
+  if (pathname === '/api/pattern-extraction/instances') {
+    const result = await listPatternInstances(context.driver, Object.fromEntries(searchParams));
+    sendJson(response, result.ok ? 200 : 404, result);
+    return;
+  }
+
   if (pathname === '/api/graph/ranking/plan') {
     sendJson(response, 200, { ok: true, plan: getRankingPlan() });
     return;
@@ -2319,6 +2360,17 @@ async function handlePost(requestUrl, request, response, context) {
 
   if (pathname === '/api/actions/macos/stop') {
     sendJson(response, 200, stopMacosOperation());
+    return;
+  }
+
+  if (pathname === '/api/actions/pattern-extraction/run') {
+    const result = startPatternExtraction(body);
+    sendJson(response, result.ok ? 200 : (result.running ? 409 : (result.notFound ? 404 : 400)), result);
+    return;
+  }
+
+  if (pathname === '/api/actions/pattern-extraction/stop') {
+    sendJson(response, 200, stopPatternExtraction());
     return;
   }
 
