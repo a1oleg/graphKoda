@@ -136,11 +136,12 @@ test('Fisher extracts both writes and preserves source identity of nested calls'
 });
 
 
-test('extension tree replaces old actions with Fisher drawing from Aura', () => {
-  const source = fs.readFileSync('graph/vscode-extension/extension.js', 'utf8');
+test('relocated extension tree exposes only the two userUpdate process diagrams', () => {
+  const source = fs.readFileSync('../gkExplorer/extension/extension.js', 'utf8');
   const tree = source.slice(source.indexOf('async getChildren('), source.indexOf('async function activate('));
-  assert(!tree.includes('Annotation: speculationAccept'));
-  assert(!tree.includes('Draw helpers'));
-  assert(tree.includes('graphKodaGraphExplorer.openFisherYates'));
-  assert(source.includes('dev/exportFisherYatesDrawio.mjs'));
+  assert(!tree.includes('graphKodaGraphExplorer.openFisherYates'));
+  assert(!tree.includes('graphKodaGraphExplorer.runStubApp'));
+  assert(!tree.includes('graphKodaGraphExplorer.openRuntimeAnalysis'));
+  assert(tree.includes('PROCESS_ACTIONS.map'));
+  assert(source.includes("registerTreeDataProvider('gkExplorer.processes'"));
 });

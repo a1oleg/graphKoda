@@ -5,7 +5,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
 const file = fileURLToPath(new URL('../graph/draw/generated/Fisher-Yates.drawio', import.meta.url));
-const server = fileURLToPath(new URL('../../drawio-inspector/src/mcp.mjs', import.meta.url));
+const server = fileURLToPath(new URL('../../gkExplorer/src/mcp.mjs', import.meta.url));
 const client = new Client({ name: 'fisher-layout-audit', version: '1.0.0' });
 const prefix = 'examples/fisher-yates/src/shuffle.ts:';
 try {

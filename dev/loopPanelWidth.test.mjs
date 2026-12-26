@@ -5,7 +5,7 @@ import ts from 'typescript';
 import { chromium } from '@playwright/test';
 
 test('ALL ends at Transition in a 1600x900 capture, including filtered cases', async () => {
-  const source = await fs.readFile('graph/vscode-extension/extension.js', 'utf8');
+  const source = await fs.readFile('../gkExplorer/extension/extension.js', 'utf8');
   const ast = ts.createSourceFile('extension.js', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const fn = ast.statements.find(node => ts.isFunctionDeclaration(node) && node.name.text === 'buildRuntimeAnalysisHtml');
   const { buildRuntimeAnalysisHtml } = await import('data:text/javascript,' + encodeURIComponent(`export ${fn.getText(ast)}`));

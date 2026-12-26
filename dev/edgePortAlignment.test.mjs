@@ -9,11 +9,11 @@ import {compactVerticalContinuations} from './compactVerticalContinuations.mjs';
 const file='C:/GitHub/graphKoda/graph/draw/generated/queryModel.drawio';
 const cellIds=['f0-e9','f0-e27','f0-e28','f0-e30','f0-e32','f0-e34','f0-e35','f0-e39','f0-e40'];
 test('actual queryModel: reported routes meet their port normals in draw.io',async()=>{
-  const require=createRequire('C:/GitHub/drawio-inspector/package.json');
+  const require=createRequire('C:/GitHub/gkExplorer/package.json');
   const {Client}=await import(pathToFileURL(require.resolve('@modelcontextprotocol/sdk/client/index.js')));
   const {StdioClientTransport}=await import(pathToFileURL(require.resolve('@modelcontextprotocol/sdk/client/stdio.js')));
   const client=new Client({name:'queryModel-port-regression',version:'1'});
-  await client.connect(new StdioClientTransport({command:process.execPath,args:['C:/GitHub/drawio-inspector/src/mcp.mjs']}));
+  await client.connect(new StdioClientTransport({command:process.execPath,args:['C:/GitHub/gkExplorer/src/mcp.mjs']}));
   try {
     const inspected=[];
     for(const cellId of cellIds) {

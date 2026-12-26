@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { boxImage } from './localCoordinateDrawio.mjs';
 const require=createRequire(import.meta.url);
-const {createDemoControl}=require('../graph/vscode-extension/demoControl.js');
+const {createDemoControl}=require('../gkExplorer/extension/demoControl.js');
 const root=fileURLToPath(new URL('../',import.meta.url));
 const webroot=path.join(root,'graph/vendor/drawio/src/main/webapp');
 const latest=JSON.parse(await fs.readFile(path.join(root,'tmp/fisher-yates/runtime/latest.json'),'utf8'));
@@ -82,7 +82,7 @@ try{
  const url=new URL('http://127.0.0.1:8787/runtime-analysis');url.searchParams.set('stableId',latest.loop);url.searchParams.set('sessionId',latest.sessionId);
  const {analysis}=await (await fetch(url)).json();assert(analysis.cases.length);
  runtimeState={functionStableId:latest.root,analysis};
- const extensionSource=await fs.readFile(path.join(root,'graph/vscode-extension/extension.js'),'utf8');
+ const extensionSource=await fs.readFile(path.join(root,'../gkExplorer/extension/extension.js'),'utf8');
  const ast=ts.createSourceFile('extension.js',extensionSource,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
  const fn=ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='buildRuntimeAnalysisHtml');
  const {buildRuntimeAnalysisHtml}=await import('data:text/javascript,'+encodeURIComponent('export '+fn.getText(ast)));

@@ -11,7 +11,7 @@ const loaderSource = fs.readFileSync(
   'utf8',
 );
 const extensionSource = fs.readFileSync(
-  new URL('../graph/vscode-extension/extension.js', import.meta.url),
+  new URL('../../gkExplorer/extension/extension.js', import.meta.url),
   'utf8',
 );
 
@@ -38,8 +38,12 @@ test('function diagrams traverse from the function NEXT entry and stop at the fu
   assert.match(exporterSource, /parentLocalFunctionStableId/u);
 });
 
-test('graph explorer exposes only onSubmit with the extension icon', () => {
-  assert.match(extensionSource, /name: 'onSubmit'/u);
-  assert.doesNotMatch(extensionSource, /name: 'onDone'/u);
-  assert.match(extensionSource, /path\.join\(this\.extensionPath, 'media', 'graph-flow\.svg'\)/u);
+test('relocated graph explorer exposes only the two gkExplorer process diagram actions', () => {
+  const tree = extensionSource.slice(extensionSource.indexOf('async getChildren('), extensionSource.indexOf('async function activate('));
+  assert.doesNotMatch(tree, /openFisherYates|openRuntimeAnalysis|runStubApp/u);
+  assert.match(tree, /PROCESS_ACTIONS\.map/u);
+  assert.match(extensionSource, /registerTreeDataProvider\('gkExplorer\.processes'/u);
+  const processSource = fs.readFileSync(new URL('../../gkExplorer/extension/processDiagram.js', import.meta.url), 'utf8');
+  assert.match(processSource, /gkExplorer\.drawUserUpdateMacos/u);
+  assert.match(processSource, /gkExplorer\.drawUserUpdateTs/u);
 });

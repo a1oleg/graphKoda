@@ -1,6 +1,6 @@
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
-const c=new Client({name:'fisher-morph',version:'1'});await c.connect(new StdioClientTransport({command:'node',args:['C:/GitHub/drawio-inspector/src/mcp.mjs']}));
+const c=new Client({name:'fisher-morph',version:'1'});await c.connect(new StdioClientTransport({command:'node',args:['C:/GitHub/gkExplorer/src/mcp.mjs']}));
 try{for(const [file,cellId] of [['graph/draw/FY-sequence.drawio','c8'],['graph/draw/generated/Fisher-Yates.drawio','f0-n1']]){
  const r=await c.callTool({name:'inspect_region',arguments:{file:'C:/GitHub/graphKoda/'+file,cellId,padding:10000,limit:500,mode:'xml'}});if(r.isError)throw Error(JSON.stringify(r.content));
  const d=r.structuredContent||JSON.parse(r.content[0].text);

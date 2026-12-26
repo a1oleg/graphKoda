@@ -254,20 +254,26 @@ node dev/startOrchestrator.mjs
 Orchestrator управляет импортом, рендерингом, аннотациями, runtime-анализом и
 локальными сервисами. По умолчанию он слушает только loopback.
 
-## VS Code extension
+## VS Code extension gkExplorer
 
-Соберите и установите текущую версию:
+Расширение перенесено в отдельный репозиторий
+[gkExplorer](https://github.com/a1oleg/gkExplorer) и лежит в
+`C:\GitHub\gkExplorer\extension`. В боковой панели остались только две кнопки:
+
+- **Нарисовать userUpdate — macOS** — эталонная Swift-логика Telegram macOS;
+- **Нарисовать userUpdate — TS** — legacy-логика Telegram Web/TS.
+
+Обе кнопки строят редактируемые `.drawio` файлы из `ProcessModel v0`
+(`userUpdate`, 4 общих core-атома) в `gkExplorer/diagrams/`. Старые кнопки
+Graph Explorer (Fisher-Yates, список функций, runtime analysis, stub app,
+helpers segment, refresh) удалены из боковой панели.
 
 ```powershell
-cd C:\work\claude-code
-npx @vscode/vsce package --cwd graph/vscode-extension
-code --install-extension graph/vscode-extension/graphKoda-graph-explorer-*.vsix --force
+# из корня graphKoda
+cd ..\gkExplorer\extension
+npx @vscode/vsce package
+code --install-extension gk-explorer-0.1.0.vsix --force
 ```
-
-После перезапуска VS Code в Activity Bar появится **Graph Explorer**. Расширение
-открывает функцию/узел в коде, рисует отдельную flow-диаграмму, показывает trace
-и runtime analysis, запрашивает/обновляет аннотации и открывает Swagger через
-локальный orchestrator.
 
 ## MCP
 
@@ -302,7 +308,8 @@ folding и runtime-подсветкой.
 
 ```powershell
 node --test graph/packages/orchestrator/src/orchestrator/*.test.js `
-  graph/packages/runtime-relay/src/*.test.mjs graph/vscode-extension/*.test.js `
+  graph/packages/runtime-relay/src/*.test.mjs ../gkExplorer/extension/*.test.js `
+  graph/vscode-extension/codexGraphPlugin.test.js `
   dev/functionDiagramScope.structure.test.mjs dev/runtimePathDrawio.test.mjs `
   dev/runtimeSetValues.test.mjs dev/runtimeTraceStableId.test.mjs dev/stableId.test.mjs
 .venv\Scripts\python.exe -m unittest discover -s graph/static-extract/py -p 'test_*.py'

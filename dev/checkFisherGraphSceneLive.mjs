@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {chromium} from 'playwright';
 const require=createRequire(import.meta.url);
-const {createDemoControl}=require('../graph/vscode-extension/demoControl.js');
+const {createDemoControl}=require('../gkExplorer/extension/demoControl.js');
 const webapp=path.resolve('graph/vendor/drawio/src/main/webapp');
 let editorPage;
 const control=createDemoControl({workspaceRoot:path.resolve('.'),tokenFilePath:path.resolve('tmp/graph-scene/live-check/token.local'),runtimeSend:()=>false,runtimeState:()=>null,openDiagram:async file=>{

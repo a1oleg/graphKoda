@@ -17,7 +17,7 @@ assert(data.codeEntity.representations.some(r=>r.viewId==='fisher-flow'&&r.cellI
 console.log(JSON.stringify(data));
 const inspector=new Client({name:'fisher-scene-geometry',version:'1.0.0'});
 try{
- await inspector.connect(new StdioClientTransport({command:process.execPath,args:[path.resolve('../drawio-inspector/src/mcp.mjs')]}));
+ await inspector.connect(new StdioClientTransport({command:process.execPath,args:[path.resolve('../gkExplorer/src/mcp.mjs')]}));
  for(const scene of ['fisher','fisher-detail']){
   const result=await inspector.callTool({name:'validate_geometry',arguments:{file:path.resolve(`graph/draw/scenes/${scene}.drawio`),mode:'rendered',limit:100}});
   assert(!result.isError,JSON.stringify(result.content));

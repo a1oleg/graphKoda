@@ -22,7 +22,7 @@ test('actual Fisher swap NEXT: compact content clearance and stable rerun',()=>{
 
 test('MCP: changed NEXT and repeat routes have no findings; existing stack contacts unchanged',()=>{
  const file='graph/draw/generated/Fisher-Yates.drawio';
- const inspect=f=>JSON.parse(execFileSync(process.execPath,['C:/GitHub/drawio-inspector/src/cli.mjs','validate_geometry','--file',f,'--mode','rendered'],{encoding:'utf8'}));
+ const inspect=f=>JSON.parse(execFileSync(process.execPath,['C:/GitHub/gkExplorer/src/cli.mjs','validate_geometry','--file',f,'--mode','rendered'],{encoding:'utf8'}));
  const baseline='tmp/fisher-before-next-compaction.drawio';
  fs.writeFileSync(baseline,execFileSync('git',['show',`HEAD:${file}`]));
  const key=f=>`${f.rule}:${f.participants.map(p=>p.cellId).sort().join(',')}`;

@@ -36,7 +36,7 @@ const edgeChecks = analysis.cases.map(c => {
 const mcp = new Client({ name: 'fisher-loop-cases-audit', version: '1.0.0' });
 try {
   await mcp.connect(new StdioClientTransport({ command: process.execPath,
-    args: [fileURLToPath(new URL('../../drawio-inspector/src/mcp.mjs', import.meta.url))] }));
+    args: [fileURLToPath(new URL('../../gkExplorer/src/mcp.mjs', import.meta.url))] }));
   const result = await mcp.callTool({ name: 'inspect_region', arguments: {
     file: fileURLToPath(new URL('../graph/draw/generated/Fisher-Yates.drawio', import.meta.url)),
     stableId: latest.loop, mode: 'rendered', padding: 10000, limit: 500,
@@ -46,7 +46,7 @@ try {
     assert(result.structuredContent.elements.some(element => element.cellId === id && element.renderedVisible && element.route?.length >= 2), `MCP: edge ${id} is not rendered`);
   }
 } finally { await mcp.close(); }
-const source = await fs.readFile('graph/vscode-extension/extension.js', 'utf8');
+const source = await fs.readFile('../gkExplorer/extension/extension.js', 'utf8');
 const ast = ts.createSourceFile('extension.js', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
 const fn = ast.statements.find(node => ts.isFunctionDeclaration(node) && node.name.text === 'buildRuntimeAnalysisHtml');
 const { buildRuntimeAnalysisHtml } = await import('data:text/javascript,' + encodeURIComponent(`export ${fn.getText(ast)}`));

@@ -16,7 +16,7 @@ const out=path.join(root,'tmp/fisher-yates/runtime/live-cases-audit.json');
 const base={functionStableId:run.root};
 const pause=()=>new Promise(resolve=>setTimeout(resolve,600));
 try {
-  await client.connect(new StdioClientTransport({command:process.execPath,args:[path.resolve(root,'../drawio-inspector/src/mcp.mjs')]}));
+  await client.connect(new StdioClientTransport({command:process.execPath,args:[path.resolve(root,'../gkExplorer/src/mcp.mjs')]}));
   const response=await client.callTool({name:'inspect_region',arguments:{file,mode:'rendered',stableId:run.loop,padding:1000,limit:500}},undefined,{timeout:180000});
   if(response.isError)throw Error(JSON.stringify(response.content));
   const region=response.structuredContent;
