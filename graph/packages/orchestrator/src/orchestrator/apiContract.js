@@ -23,6 +23,8 @@ const AREAS = [
 const AREA_BY_TAG = {
   'Infrastructure · Status': 'infrastructure',
   'Infrastructure · Ingestion': 'infrastructure',
+  'Infrastructure · macOS Extraction': 'infrastructure',
+  'Infrastructure · macOS Neo4j': 'infrastructure',
   'Infrastructure · Services': 'infrastructure',
   'Graph · Analysis': 'graph',
   'Graph · Annotations': 'graph',
@@ -37,6 +39,8 @@ const AREA_BY_TAG = {
 const TAGS = [
   ['Infrastructure · Status', 'Read-only snapshots of managed processes, ports, readiness and infrastructure.'],
   ['Infrastructure · Ingestion', 'Extraction planning, execution, scoped imports and graph reset; everything that creates or replaces the materialized graph.'],
+  ['Infrastructure · macOS Extraction', 'Plan, start, stop and inspect the full Swift function-flow extractor for Telegram macOS. All writes stay in the isolated macOS data root.'],
+  ['Infrastructure · macOS Neo4j', 'Inspect the isolated telegram-macos graph database and import the canonical Swift DuckDB/Parquet catalog into it. The web database neo4j is never targeted.'],
   ['Infrastructure · Services', 'Lifecycle actions for local dev, browser, relay, Redis and Neo4j services.'],
   ['Graph · Analysis', 'Derived levels, annotation candidate evidence, unresolved references and external-affector queries over the materialized graph.'],
   ['Graph · Annotations', 'Graph-first annotation storage, resolution and job workflows.'],
@@ -62,6 +66,10 @@ const GROUPS = [
     '/api/actions/import-functions', '/api/actions/stop-extract',
     '/api/actions/reset-graph-database',
   ]],
+  ['Infrastructure · macOS Extraction', 'GET', ['/api/macos/extract/plan', '/api/macos/extract/status']],
+  ['Infrastructure · macOS Extraction', 'POST', ['/api/actions/macos/run-extract', '/api/actions/macos/stop']],
+  ['Infrastructure · macOS Neo4j', 'GET', ['/api/macos/neo4j/status']],
+  ['Infrastructure · macOS Neo4j', 'POST', ['/api/actions/macos/import']],
   ['Infrastructure · Services', 'POST', [
     '/api/actions/start-ordinary-dev-server', '/api/actions/stop-ordinary-dev-server',
     '/api/actions/start-mocked-dev-server', '/api/actions/stop-mocked-dev-server',
@@ -147,6 +155,12 @@ const DETAILS = {
   'GET /api/status/process-diagnostics': ['Inspect managed processes', 'Aggregates process ownership, ports, readiness and bounded log tails.'],
   'GET /api/status/processes': ['Inspect managed processes (legacy alias)', 'Deprecated compatibility alias for /api/status/process-diagnostics.'],
   'GET /api/extract/preflight': ['Check extraction readiness', 'Validates tooling and Neo4j without starting an extraction.'],
+  'GET /api/macos/extract/plan': ['Describe macOS Swift extraction', 'Returns the isolated macOS extractor plan: source checkout, data root, DuckDB/Parquet paths, Neo4j database telegram-macos, default scope and limits, persisted full-run summary and validation. The reference full run covers 10,844 production Swift files (173,855,317 bytes) and produced 3,556,586 canonical nodes and 7,434,611 relationships in about 15m21s. Read-only; web graph assets are never involved.'],
+  'GET /api/macos/extract/status': ['Inspect macOS Swift extraction status', 'Returns the active or last managed macOS extraction/import run, artifact existence and sizes, persisted Swift extraction summary, validation result and optional bounded log tail. Query tailLog includes the last 24 KB; tailLines selects the last 1..200 lines and implies tailLog. The verified full run produced 3,556,586 canonical nodes and 7,434,611 relationships and validation.json reported ok:true. Read-only.'],
+  'POST /api/actions/macos/run-extract': ['Start macOS Swift extraction', 'Starts the full native tree-sitter Swift extractor in a managed background process for C:/GitHub/telegram-macos. Default scope is production Swift across Telegram-Mac, packages (including packages/Loom) and initialized submodules/telegram-ios; Tests and Generated paths are excluded unless includeTests/includeGenerated are true. All outputs go only to the isolated macOS data root (DuckDB, Parquet, summary). Returns 409 while another macOS operation is active; never touches the Telegram web DuckDB or Neo4j database neo4j.'],
+  'POST /api/actions/macos/stop': ['Stop active macOS extraction or import', 'Stops the process tree of the active managed macOS extraction or Neo4j import (taskkill /T on Windows, process group SIGTERM on POSIX) and returns stopped, stoppedPids and the last run. Idempotent no-op when nothing is active. Does not delete partial artifacts or database contents; rerun extraction/import for a clean rebuild.'],
+  'GET /api/macos/neo4j/status': ['Inspect isolated macOS Neo4j graph', 'Reads the isolated database telegram-macos through the orchestrator Neo4j driver: online state, total node/relationship counts, ExtractionProvenance and the latest GraphImportRun. Expected verified full baseline: 3,556,588 total nodes (3,556,586 canonical plus 2 metadata nodes) and 7,434,611 relationships; measured import 1521.9 s. The web database neo4j is neither queried nor modified.'],
+  'POST /api/actions/macos/import': ['Import macOS catalog into isolated Neo4j', 'Starts the managed importer for the existing canonical macOS DuckDB/Parquet catalog through dev/neo4j/macosGraph.mjs. The target is only database telegram-macos; the wrapper rejects neo4j and system. batchSize controls rows per Neo4j transaction (default 100000, allowed 1000..500000). Returns 404 when the catalog is missing and 409 when another macOS operation is active. Replaces only telegram-macos; the measured full import took 1521.9 s and left the web database neo4j unchanged.'],
   'GET /api/extract/stage/status': ['Inspect staged extraction and finalization', 'Returns configured staging and Parquet paths, file existence and sizes, the last extraction provenance id, the last staged-operation run and whether the stage is ready to finalize. The default full import now runs extraction in a child process, exits it, and finalizes DuckDB in a fresh process. Measurements (dev/rustExtractorPilot.md): on the 2026-12-19 Telegram corpus (2,694,660 raw entities, 5,200,650 raw relationships) extraction took 841.99 s, handoff 13.927 s and fresh finalization 81.57 s; total stageSeconds was 937.899 s. Finalization inside the extraction Node process took 596.3 s. The resulting 1,807,907 nodes and 5,041,450 relationships matched the baseline exactly. Absolute timings vary with host load.'],
   'POST /api/actions/import-functions': ['Import selected functions', 'Runs append-only scoped extraction for explicit function stable IDs.'],
   'POST /api/actions/run-extract': ['Start graph extraction', 'Starts the managed full importer, including Neo4j load. Full imports now isolate DuckDB finalization in a fresh process: the extraction child exits before the lightweight parent finalizes the stage. On the 2026-12-19 Telegram run this gave stageSeconds=937.899 s (extraction 841.99 s + handoff 13.927 s + fresh finalization ~81.57 s) versus 596.3 s for in-process finalization alone; catalogs matched with 1,807,907 nodes and 5,041,450 relationships. Full imports persist stage timings and a comparison with the previous compatible successful import; retrieve the completed report through GET /api/extract/status. Measurements: dev/rustExtractorPilot.md.'],
@@ -179,6 +193,8 @@ const BODY_SCHEMA_BY_KEY = {
   'POST /api/actions/import-functions': 'ScopedFunctionImportRequest',
   'POST /api/actions/run-extract-stage': 'ExtractStageRequest',
   'POST /api/actions/finalize-extract-stage': 'FinalizeExtractStageRequest',
+  'POST /api/actions/macos/run-extract': 'MacosExtractRequest',
+  'POST /api/actions/macos/import': 'MacosImportRequest',
   'POST /api/actions/reset-graph-database': 'GraphResetRequest',
   'POST /api/graph/annotations/resolve': 'AnnotationResolveRequest',
   'POST /api/graph/annotations/workflow/start': 'AnnotationWorkflowRequest',
@@ -219,6 +235,10 @@ const QUERY_PARAMETERS = {
   '/api/extract/status': [['tailLog', 'boolean', false, 'Include the current extraction log tail.']],
   '/api/extract/stage/status': [['tailLog', 'boolean', false, 'Include the current staged extraction/finalization log tail.']],
   '/api/extract/preflight': [['mode', 'string', false, 'Extraction mode; currently func.']],
+  '/api/macos/extract/status': [
+    ['tailLog', 'boolean', false, 'Include a bounded tail (last 24 KB) of the active/last macOS extraction or import log.'],
+    ['tailLines', 'integer', false, 'Include the last 1..200 log lines; implies tailLog. Values outside 1..200 are rejected with 400.'],
+  ],
   '/api/graph/annotations': [
     ['stableId', 'string', false, 'Filter annotations by graph stableId.'],
     ['targetStableId', 'string', false, 'Optional target-side stableId.'],
@@ -346,6 +366,24 @@ const schemas = {
       confirmedProvenanceId: { type: 'string', description: 'Provenance id from GET /api/extract/stage/status; may be omitted when the staged extraction sidecar exists.' },
     },
   },
+  MacosExtractRequest: {
+    type: 'object', additionalProperties: false,
+    properties: {
+      includeTests: { type: 'boolean', default: false, description: 'Include Swift files under Tests/tests and *Tests.swift. Default false matches the production scope of the web graph.' },
+      includeGenerated: { type: 'boolean', default: false, description: 'Include Generated/generated Swift files. Default false.' },
+      subpaths: {
+        type: 'array', items: { type: 'string', minLength: 1 },
+        description: 'Optional repo-relative path prefixes (for example packages/Loom or a single .swift file). Backslashes are normalized; absolute paths and parent traversal are rejected.',
+      },
+      limitFiles: { type: 'integer', minimum: 1, maximum: 100000, description: 'Optional debug cap on selected Swift files. Omit for the full production extraction.' },
+    },
+  },
+  MacosImportRequest: {
+    type: 'object', additionalProperties: false,
+    properties: {
+      batchSize: { type: 'integer', minimum: 1000, maximum: 500000, default: 100000, description: 'Rows per Neo4j transaction for the isolated telegram-macos import.' },
+    },
+  },
   GraphResetRequest: {
     type: 'object', required: ['confirm'], properties: { confirm: { const: 'RESET_GRAPH' } }, additionalProperties: false,
   },
@@ -407,6 +445,9 @@ function openApiOperation(operation) {
       } : {}),
       ...(['/api/actions/run-extract-stage', '/api/actions/finalize-extract-stage'].includes(operation.path) ? {
         409: { description: 'Another extraction/finalization operation is active.' },
+      } : {}),
+      ...(['/api/actions/macos/run-extract', '/api/actions/macos/import'].includes(operation.path) ? {
+        409: { description: 'Another macOS extraction/import operation is active.' },
       } : {}),
       200: { description: 'Successful orchestrator response.', content: { 'application/json': { schema: { $ref: '#/components/schemas/GenericSuccess' } } } },
       400: { description: 'Invalid request.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },

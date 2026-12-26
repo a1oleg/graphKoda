@@ -99,6 +99,14 @@ import {
   stopExtract,
 } from './orchestrator/graphExtract.js';
 import { resetGraphDatabase } from './orchestrator/graphReset.js';
+import {
+  getMacosExtractionPlan,
+  getMacosExtractionStatus,
+  getMacosNeo4jStatus,
+  startMacosExtract,
+  startMacosImport,
+  stopMacosOperation,
+} from './orchestrator/macosExtraction.js';
 import { Fragment } from './orchestrator/fragment.js';
 import {
   completeAnnotation,
@@ -1652,6 +1660,30 @@ async function handleGet(requestUrl, response, context) {
     return;
   }
 
+  if (pathname === '/api/macos/extract/plan') {
+    sendJson(response, 200, getMacosExtractionPlan());
+    return;
+  }
+
+  if (pathname === '/api/macos/extract/status') {
+    const rawTailLines = searchParams.get('tailLines');
+    let tailLines = null;
+    if (rawTailLines !== null) {
+      if (!/^\d+$/.test(rawTailLines) || Number(rawTailLines) < 1 || Number(rawTailLines) > 200) {
+        throw new Error('tailLines must be an integer between 1 and 200.');
+      }
+      tailLines = Number(rawTailLines);
+    }
+    const tailLog = searchParams.get('tailLog') === '1' || searchParams.get('tailLog') === 'true';
+    sendJson(response, 200, getMacosExtractionStatus({ tailLog: tailLog || tailLines !== null, tailLines }));
+    return;
+  }
+
+  if (pathname === '/api/macos/neo4j/status') {
+    sendJson(response, 200, await getMacosNeo4jStatus(context.driver));
+    return;
+  }
+
   if (pathname === '/api/graph/ranking/plan') {
     sendJson(response, 200, { ok: true, plan: getRankingPlan() });
     return;
@@ -2270,6 +2302,23 @@ async function handlePost(requestUrl, request, response, context) {
       catalogOnly: body.catalogOnly === true,
       preserveAnnotations: body.preserveAnnotations,
     }));
+    return;
+  }
+
+  if (pathname === '/api/actions/macos/run-extract') {
+    const result = startMacosExtract(body);
+    sendJson(response, result.ok ? 200 : (result.running ? 409 : (result.notFound ? 404 : 400)), result);
+    return;
+  }
+
+  if (pathname === '/api/actions/macos/import') {
+    const result = startMacosImport(body);
+    sendJson(response, result.ok ? 200 : (result.running ? 409 : (result.notFound ? 404 : 400)), result);
+    return;
+  }
+
+  if (pathname === '/api/actions/macos/stop') {
+    sendJson(response, 200, stopMacosOperation());
     return;
   }
 

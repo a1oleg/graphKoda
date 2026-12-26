@@ -1,0 +1,711 @@
+{
+  "viewVersion": "sequence-view/v1",
+  "profileId": "sequence-view-profile/function-call-tree/v1",
+  "target": {
+    "blockId": "diagram-block/v1:function:src/global/reducers/users.ts:65:7:81:1",
+    "functionStableId": "src/global/reducers/users.ts:65:7:81:1",
+    "name": "updateUser",
+    "label": "updateUser",
+    "kind": "function",
+    "path": "src/global/reducers/users.ts",
+    "startLine": 65,
+    "endLine": 81,
+    "lineSpan": 17,
+    "processCount": 5,
+    "shared": true
+  },
+  "context": {
+    "snapshotId": "2c4039832683f093",
+    "contextRuleSetVersion": "process-context/v1",
+    "blockRuleSetVersion": "diagram-block/v1",
+    "blockSignature": "2f822f3228736936a066709615d39681ec6185f7",
+    "maxCallDepth": 2,
+    "orderBasis": "lexical-call-site-order",
+    "entryOrderBasis": "architecture-path-then-label-then-line",
+    "dynamicOrderAsserted": false
+  },
+  "axes": [
+    {
+      "blockId": "diagram-block/v1:process:src/global/actions/api/users.ts:46:33:80:1",
+      "kind": "process",
+      "section": "process",
+      "role": "caller-process",
+      "label": "loadFullUser",
+      "name": "loadFullUser",
+      "path": "src/global/actions/api/users.ts",
+      "architecturePath": "src/global/actions/api",
+      "architectureId": "diagram-block/v1:architecture:src/global/actions/api",
+      "startLine": 46,
+      "endLine": 80,
+      "lineSpan": 35,
+      "shared": true,
+      "processCount": 7,
+      "contextOnly": false,
+      "isLargeFunction": false,
+      "axisEligible": true,
+      "roles": [
+        "direct-callee"
+      ],
+      "firstSeen": null,
+      "index": 0
+    },
+    {
+      "blockId": "diagram-block/v1:process:src/global/actions/api/bots.ts:1619:31:1659:1",
+      "kind": "process",
+      "section": "process",
+      "role": "caller-process",
+      "label": "setBotInfo",
+      "name": "setBotInfo",
+      "path": "src/global/actions/api/bots.ts",
+      "architecturePath": "src/global/actions/api",
+      "architectureId": "diagram-block/v1:architecture:src/global/actions/api",
+      "startLine": 1619,
+      "endLine": 1659,
+      "lineSpan": 41,
+      "shared": false,
+      "processCount": 1,
+      "contextOnly": false,
+      "isLargeFunction": false,
+      "axisEligible": true,
+      "roles": [
+        "direct-callee"
+      ],
+      "firstSeen": null,
+      "index": 1
+    },
+    {
+      "blockId": "diagram-block/v1:process:src/global/actions/api/users.ts:288:34:339:1",
+      "kind": "process",
+      "section": "process",
+      "role": "caller-process",
+      "label": "updateContact",
+      "name": "updateContact",
+      "path": "src/global/actions/api/users.ts",
+      "architecturePath": "src/global/actions/api",
+      "architectureId": "diagram-block/v1:architecture:src/global/actions/api",
+      "startLine": 288,
+      "endLine": 339,
+      "lineSpan": 52,
+      "shared": false,
+      "processCount": 1,
+      "contextOnly": false,
+      "isLargeFunction": false,
+      "axisEligible": true,
+      "roles": [
+        "direct-callee"
+      ],
+      "firstSeen": null,
+      "index": 2
+    },
+    {
+      "blockId": "diagram-block/v1:process:src/global/actions/api/settings.ts:144:39:160:1",
+      "kind": "process",
+      "section": "process",
+      "role": "caller-process",
+      "label": "updateProfilePhoto",
+      "name": "updateProfilePhoto",
+      "path": "src/global/actions/api/settings.ts",
+      "architecturePath": "src/global/actions/api",
+      "architectureId": "diagram-block/v1:architecture:src/global/actions/api",
+      "startLine": 144,
+      "endLine": 160,
+      "lineSpan": 17,
+      "shared": false,
+      "processCount": 1,
+      "contextOnly": false,
+      "isLargeFunction": false,
+      "axisEligible": true,
+      "roles": [
+        "direct-callee"
+      ],
+      "firstSeen": null,
+      "index": 3
+    },
+    {
+      "blockId": "diagram-block/v1:process:src/global/actions/apiUpdaters/users.ts:39:30:179:1",
+      "kind": "process",
+      "section": "process",
+      "role": "caller-process",
+      "label": "apiUpdate",
+      "name": "apiUpdate",
+      "path": "src/global/actions/apiUpdaters/users.ts",
+      "architecturePath": "src/global/actions/apiUpdaters",
+      "architectureId": "diagram-block/v1:architecture:src/global/actions/apiUpdaters",
+      "startLine": 39,
+      "endLine": 179,
+      "lineSpan": 141,
+      "shared": true,
+      "processCount": 7,
+      "contextOnly": false,
+      "isLargeFunction": false,
+      "axisEligible": true,
+      "roles": [
+        "direct-callee"
+      ],
+      "firstSeen": null,
+      "index": 4
+    },
+    {
+      "blockId": "diagram-block/v1:function:src/global/reducers/users.ts:65:7:81:1",
+      "kind": "function",
+      "section": "function",
+      "role": "target-function",
+      "label": "updateUser",
+      "name": "updateUser",
+      "path": "src/global/reducers/users.ts",
+      "architecturePath": "src/global/reducers",
+      "architectureId": "diagram-block/v1:architecture:src/global/reducers",
+      "startLine": 65,
+      "endLine": 81,
+      "lineSpan": 17,
+      "shared": true,
+      "processCount": 5,
+      "contextOnly": false,
+      "isLargeFunction": false,
+      "axisEligible": false,
+      "roles": [
+        "target"
+      ],
+      "firstSeen": 0,
+      "index": 5
+    },
+    {
+      "blockId": "diagram-block/v1:function:src/global/reducers/users.ts:142:0:165:1",
+      "kind": "function",
+      "section": "function",
+      "role": "callee-function",
+      "label": "getUpdatedUser",
+      "name": "getUpdatedUser",
+      "path": "src/global/reducers/users.ts",
+      "architecturePath": "src/global/reducers",
+      "architectureId": "diagram-block/v1:architecture:src/global/reducers",
+      "startLine": 142,
+      "endLine": 165,
+      "lineSpan": 24,
+      "shared": false,
+      "processCount": 0,
+      "contextOnly": true,
+      "isLargeFunction": false,
+      "axisEligible": false,
+      "roles": [
+        "callee"
+      ],
+      "firstSeen": 1,
+      "index": 6
+    },
+    {
+      "blockId": "diagram-block/v1:function:src/global/reducers/users.ts:32:0:63:1",
+      "kind": "function",
+      "section": "function",
+      "role": "callee-function",
+      "label": "updateContactList",
+      "name": "updateContactList",
+      "path": "src/global/reducers/users.ts",
+      "architecturePath": "src/global/reducers",
+      "architectureId": "diagram-block/v1:architecture:src/global/reducers",
+      "startLine": 32,
+      "endLine": 63,
+      "lineSpan": 32,
+      "shared": false,
+      "processCount": 0,
+      "contextOnly": true,
+      "isLargeFunction": false,
+      "axisEligible": false,
+      "roles": [
+        "callee"
+      ],
+      "firstSeen": 5,
+      "index": 7
+    },
+    {
+      "blockId": "diagram-block/v1:function:src/global/reducers/users.ts:22:7:30:1",
+      "kind": "function",
+      "section": "function",
+      "role": "callee-function",
+      "label": "replaceUsers",
+      "name": "replaceUsers",
+      "path": "src/global/reducers/users.ts",
+      "architecturePath": "src/global/reducers",
+      "architectureId": "diagram-block/v1:architecture:src/global/reducers",
+      "startLine": 22,
+      "endLine": 30,
+      "lineSpan": 9,
+      "shared": false,
+      "processCount": 0,
+      "contextOnly": true,
+      "isLargeFunction": false,
+      "axisEligible": false,
+      "roles": [
+        "callee"
+      ],
+      "firstSeen": 7,
+      "index": 8
+    },
+    {
+      "blockId": "diagram-block/v1:function:src/util/areDeepEqual.ts:1:7:37:1",
+      "kind": "function",
+      "section": "function",
+      "role": "callee-function",
+      "label": "areDeepEqual",
+      "name": "areDeepEqual",
+      "path": "src/util/areDeepEqual.ts",
+      "architecturePath": "src/util",
+      "architectureId": "diagram-block/v1:architecture:src/util",
+      "startLine": 1,
+      "endLine": 37,
+      "lineSpan": 37,
+      "shared": true,
+      "processCount": 3,
+      "contextOnly": false,
+      "isLargeFunction": false,
+      "axisEligible": false,
+      "roles": [
+        "callee"
+      ],
+      "firstSeen": 2,
+      "index": 9
+    },
+    {
+      "blockId": "diagram-block/v1:function:src/util/iteratees.ts:69:7:75:1",
+      "kind": "function",
+      "section": "function",
+      "role": "callee-function",
+      "label": "omit",
+      "name": "omit",
+      "path": "src/util/iteratees.ts",
+      "architecturePath": "src/util",
+      "architectureId": "diagram-block/v1:architecture:src/util",
+      "startLine": 69,
+      "endLine": 75,
+      "lineSpan": 7,
+      "shared": true,
+      "processCount": 8,
+      "contextOnly": false,
+      "isLargeFunction": false,
+      "axisEligible": false,
+      "roles": [
+        "callee"
+      ],
+      "firstSeen": 3,
+      "index": 10
+    },
+    {
+      "blockId": "diagram-block/v1:function:src/util/iteratees.ts:77:7:85:1",
+      "kind": "function",
+      "section": "function",
+      "role": "callee-function",
+      "label": "omitUndefined",
+      "name": "omitUndefined",
+      "path": "src/util/iteratees.ts",
+      "architecturePath": "src/util",
+      "architectureId": "diagram-block/v1:architecture:src/util",
+      "startLine": 77,
+      "endLine": 85,
+      "lineSpan": 9,
+      "shared": false,
+      "processCount": 0,
+      "contextOnly": true,
+      "isLargeFunction": false,
+      "axisEligible": false,
+      "roles": [
+        "callee"
+      ],
+      "firstSeen": 4,
+      "index": 11
+    },
+    {
+      "blockId": "diagram-block/v1:function:src/util/iteratees.ts:128:7:130:1",
+      "kind": "function",
+      "section": "function",
+      "role": "callee-function",
+      "label": "unique",
+      "name": "unique",
+      "path": "src/util/iteratees.ts",
+      "architecturePath": "src/util",
+      "architectureId": "diagram-block/v1:architecture:src/util",
+      "startLine": 128,
+      "endLine": 130,
+      "lineSpan": 3,
+      "shared": true,
+      "processCount": 5,
+      "contextOnly": false,
+      "isLargeFunction": false,
+      "axisEligible": false,
+      "roles": [
+        "callee"
+      ],
+      "firstSeen": 6,
+      "index": 12
+    }
+  ],
+  "groups": [
+    {
+      "architectureId": "diagram-block/v1:architecture:src/global/actions/api",
+      "architecturePath": "src/global/actions/api",
+      "section": "process",
+      "label": "src/global/actions/api",
+      "axisIds": [
+        "diagram-block/v1:process:src/global/actions/api/users.ts:46:33:80:1",
+        "diagram-block/v1:process:src/global/actions/api/bots.ts:1619:31:1659:1",
+        "diagram-block/v1:process:src/global/actions/api/users.ts:288:34:339:1",
+        "diagram-block/v1:process:src/global/actions/api/settings.ts:144:39:160:1"
+      ]
+    },
+    {
+      "architectureId": "diagram-block/v1:architecture:src/global/actions/apiUpdaters",
+      "architecturePath": "src/global/actions/apiUpdaters",
+      "section": "process",
+      "label": "src/global/actions/apiUpdaters",
+      "axisIds": [
+        "diagram-block/v1:process:src/global/actions/apiUpdaters/users.ts:39:30:179:1"
+      ]
+    },
+    {
+      "architectureId": "diagram-block/v1:architecture:src/global/reducers",
+      "architecturePath": "src/global/reducers",
+      "section": "function",
+      "label": "src/global/reducers",
+      "axisIds": [
+        "diagram-block/v1:function:src/global/reducers/users.ts:65:7:81:1",
+        "diagram-block/v1:function:src/global/reducers/users.ts:142:0:165:1",
+        "diagram-block/v1:function:src/global/reducers/users.ts:32:0:63:1",
+        "diagram-block/v1:function:src/global/reducers/users.ts:22:7:30:1"
+      ]
+    },
+    {
+      "architectureId": "diagram-block/v1:architecture:src/util",
+      "architecturePath": "src/util",
+      "section": "function",
+      "label": "src/util",
+      "axisIds": [
+        "diagram-block/v1:function:src/util/areDeepEqual.ts:1:7:37:1",
+        "diagram-block/v1:function:src/util/iteratees.ts:69:7:75:1",
+        "diagram-block/v1:function:src/util/iteratees.ts:77:7:85:1",
+        "diagram-block/v1:function:src/util/iteratees.ts:128:7:130:1"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "kind": "entry",
+      "number": "E1",
+      "fromBlockId": "diagram-block/v1:process:src/global/actions/api/users.ts:46:33:80:1",
+      "toBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:65:7:81:1",
+      "callStableId": "src/global/actions/api/users.ts:70:11:70:50",
+      "callName": "updateUser",
+      "label": "updateUser(global, userId, result.user)",
+      "sourcePath": "src/global/actions/api/users.ts",
+      "sourceLine": 70,
+      "sourceColumn": 11,
+      "candidate": false
+    },
+    {
+      "kind": "entry",
+      "number": "E2",
+      "fromBlockId": "diagram-block/v1:process:src/global/actions/api/bots.ts:1619:31:1659:1",
+      "toBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:65:7:81:1",
+      "callStableId": "src/global/actions/api/bots.ts:1644:15:1650:7",
+      "callName": "updateUser",
+      "label": "updateUser( global, bot.id, { firstName: name, }, )",
+      "sourcePath": "src/global/actions/api/bots.ts",
+      "sourceLine": 1644,
+      "sourceColumn": 15,
+      "candidate": false
+    },
+    {
+      "kind": "entry",
+      "number": "E3",
+      "fromBlockId": "diagram-block/v1:process:src/global/actions/api/users.ts:288:34:339:1",
+      "toBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:65:7:81:1",
+      "callStableId": "src/global/actions/api/users.ts:324:13:331:5",
+      "callName": "updateUser",
+      "label": "updateUser( global, user.id, { firstName, lastName, }, )",
+      "sourcePath": "src/global/actions/api/users.ts",
+      "sourceLine": 324,
+      "sourceColumn": 13,
+      "candidate": false
+    },
+    {
+      "kind": "entry",
+      "number": "E4",
+      "fromBlockId": "diagram-block/v1:process:src/global/actions/api/settings.ts:144:39:160:1",
+      "toBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:65:7:81:1",
+      "callStableId": "src/global/actions/api/settings.ts:151:11:151:74",
+      "callName": "updateUser",
+      "label": "updateUser(global, currentUserId, { avatarPhotoId: undefined })",
+      "sourcePath": "src/global/actions/api/settings.ts",
+      "sourceLine": 151,
+      "sourceColumn": 11,
+      "candidate": false
+    },
+    {
+      "kind": "entry",
+      "number": "E5",
+      "fromBlockId": "diagram-block/v1:process:src/global/actions/apiUpdaters/users.ts:39:30:179:1",
+      "toBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:65:7:81:1",
+      "callStableId": "src/global/actions/apiUpdaters/users.ts:64:15:64:57",
+      "callName": "updateUser",
+      "label": "updateUser(global, update.id, update.user)",
+      "sourcePath": "src/global/actions/apiUpdaters/users.ts",
+      "sourceLine": 64,
+      "sourceColumn": 15,
+      "candidate": false
+    },
+    {
+      "kind": "entry",
+      "number": "E6",
+      "fromBlockId": "diagram-block/v1:process:src/global/actions/apiUpdaters/users.ts:39:30:179:1",
+      "toBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:65:7:81:1",
+      "callStableId": "src/global/actions/apiUpdaters/users.ts:82:15:82:85",
+      "callName": "updateUser",
+      "label": "updateUser(global, update.userId, { emojiStatus: update.emojiStatus })",
+      "sourcePath": "src/global/actions/apiUpdaters/users.ts",
+      "sourceLine": 82,
+      "sourceColumn": 15,
+      "candidate": false
+    }
+  ],
+  "events": [
+    {
+      "kind": "call",
+      "number": "1",
+      "depth": 0,
+      "fromBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:65:7:81:1",
+      "toBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:142:0:165:1",
+      "callStableId": "src/global/reducers/users.ts:68:22:68:64",
+      "callName": "getUpdatedUser",
+      "label": "getUpdatedUser(global, userId, userUpdate)",
+      "sourcePath": "src/global/reducers/users.ts",
+      "sourceLine": 68,
+      "sourceColumn": 22,
+      "resolutionTypes": [
+        "typescript-checker"
+      ],
+      "candidate": false,
+      "order": 1
+    },
+    {
+      "kind": "call",
+      "number": "1.1",
+      "depth": 1,
+      "fromBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:142:0:165:1",
+      "toBlockId": "diagram-block/v1:function:src/util/areDeepEqual.ts:1:7:37:1",
+      "callStableId": "src/global/reducers/users.ts:151:6:151:57",
+      "callName": "areDeepEqual",
+      "label": "areDeepEqual(user?.usernames, userUpdate.usernames)",
+      "sourcePath": "src/global/reducers/users.ts",
+      "sourceLine": 151,
+      "sourceColumn": 6,
+      "resolutionTypes": [
+        "typescript-checker"
+      ],
+      "candidate": false,
+      "order": 2
+    },
+    {
+      "kind": "return",
+      "number": null,
+      "depth": 1,
+      "fromBlockId": "diagram-block/v1:function:src/util/areDeepEqual.ts:1:7:37:1",
+      "toBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:142:0:165:1",
+      "callStableId": "src/global/reducers/users.ts:151:6:151:57",
+      "label": "return",
+      "candidate": false,
+      "order": 3
+    },
+    {
+      "kind": "call",
+      "number": "1.2",
+      "depth": 1,
+      "fromBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:142:0:165:1",
+      "toBlockId": "diagram-block/v1:function:src/util/iteratees.ts:69:7:75:1",
+      "callStableId": "src/global/reducers/users.ts:157:7:157:34",
+      "callName": "omit",
+      "label": "omit(userUpdate, omitProps)",
+      "sourcePath": "src/global/reducers/users.ts",
+      "sourceLine": 157,
+      "sourceColumn": 7,
+      "resolutionTypes": [
+        "typescript-checker"
+      ],
+      "candidate": false,
+      "order": 4
+    },
+    {
+      "kind": "return",
+      "number": null,
+      "depth": 1,
+      "fromBlockId": "diagram-block/v1:function:src/util/iteratees.ts:69:7:75:1",
+      "toBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:142:0:165:1",
+      "callStableId": "src/global/reducers/users.ts:157:7:157:34",
+      "label": "return",
+      "candidate": false,
+      "order": 5
+    },
+    {
+      "kind": "call",
+      "number": "1.3",
+      "depth": 1,
+      "fromBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:142:0:165:1",
+      "toBlockId": "diagram-block/v1:function:src/util/iteratees.ts:77:7:85:1",
+      "callStableId": "src/global/reducers/users.ts:164:9:164:35",
+      "callName": "omitUndefined",
+      "label": "omitUndefined(updatedUser)",
+      "sourcePath": "src/global/reducers/users.ts",
+      "sourceLine": 164,
+      "sourceColumn": 9,
+      "resolutionTypes": [
+        "typescript-checker"
+      ],
+      "candidate": false,
+      "order": 6
+    },
+    {
+      "kind": "return",
+      "number": null,
+      "depth": 1,
+      "fromBlockId": "diagram-block/v1:function:src/util/iteratees.ts:77:7:85:1",
+      "toBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:142:0:165:1",
+      "callStableId": "src/global/reducers/users.ts:164:9:164:35",
+      "label": "return",
+      "candidate": false,
+      "order": 7
+    },
+    {
+      "kind": "return",
+      "number": null,
+      "depth": 0,
+      "fromBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:142:0:165:1",
+      "toBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:65:7:81:1",
+      "callStableId": "src/global/reducers/users.ts:68:22:68:64",
+      "label": "return",
+      "candidate": false,
+      "order": 8
+    },
+    {
+      "kind": "call",
+      "number": "2",
+      "depth": 0,
+      "fromBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:65:7:81:1",
+      "toBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:32:0:63:1",
+      "callStableId": "src/global/reducers/users.ts:74:13:74:53",
+      "callName": "updateContactList",
+      "label": "updateContactList(global, [updatedUser])",
+      "sourcePath": "src/global/reducers/users.ts",
+      "sourceLine": 74,
+      "sourceColumn": 13,
+      "resolutionTypes": [
+        "typescript-checker"
+      ],
+      "candidate": false,
+      "order": 9
+    },
+    {
+      "kind": "call",
+      "number": "2.1",
+      "depth": 1,
+      "fromBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:32:0:63:1",
+      "toBlockId": "diagram-block/v1:function:src/util/iteratees.ts:128:7:130:1",
+      "callStableId": "src/global/reducers/users.ts:50:32:53:4",
+      "callName": "unique",
+      "label": "unique([ ...addedContactUserIds, ...contactUserIds, ])",
+      "sourcePath": "src/global/reducers/users.ts",
+      "sourceLine": 50,
+      "sourceColumn": 32,
+      "resolutionTypes": [
+        "typescript-checker"
+      ],
+      "candidate": false,
+      "order": 10
+    },
+    {
+      "kind": "return",
+      "number": null,
+      "depth": 1,
+      "fromBlockId": "diagram-block/v1:function:src/util/iteratees.ts:128:7:130:1",
+      "toBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:32:0:63:1",
+      "callStableId": "src/global/reducers/users.ts:50:32:53:4",
+      "label": "return",
+      "candidate": false,
+      "order": 11
+    },
+    {
+      "kind": "call",
+      "number": "2.2",
+      "depth": 1,
+      "fromBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:32:0:63:1",
+      "toBlockId": "diagram-block/v1:function:src/util/areDeepEqual.ts:1:7:37:1",
+      "callStableId": "src/global/reducers/users.ts:55:6:55:57",
+      "callName": "areDeepEqual",
+      "label": "areDeepEqual(contactUserIds, updatedContactUserIds)",
+      "sourcePath": "src/global/reducers/users.ts",
+      "sourceLine": 55,
+      "sourceColumn": 6,
+      "resolutionTypes": [
+        "typescript-checker"
+      ],
+      "candidate": false,
+      "order": 12
+    },
+    {
+      "kind": "return",
+      "number": null,
+      "depth": 1,
+      "fromBlockId": "diagram-block/v1:function:src/util/areDeepEqual.ts:1:7:37:1",
+      "toBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:32:0:63:1",
+      "callStableId": "src/global/reducers/users.ts:55:6:55:57",
+      "label": "return",
+      "candidate": false,
+      "order": 13
+    },
+    {
+      "kind": "return",
+      "number": null,
+      "depth": 0,
+      "fromBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:32:0:63:1",
+      "toBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:65:7:81:1",
+      "callStableId": "src/global/reducers/users.ts:74:13:74:53",
+      "label": "return",
+      "candidate": false,
+      "order": 14
+    },
+    {
+      "kind": "call",
+      "number": "3",
+      "depth": 0,
+      "fromBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:65:7:81:1",
+      "toBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:22:7:30:1",
+      "callStableId": "src/global/reducers/users.ts:77:9:80:4",
+      "callName": "replaceUsers",
+      "label": "replaceUsers(global, { ...byId, [userId]: updatedUser, })",
+      "sourcePath": "src/global/reducers/users.ts",
+      "sourceLine": 77,
+      "sourceColumn": 9,
+      "resolutionTypes": [
+        "typescript-checker"
+      ],
+      "candidate": false,
+      "order": 15
+    },
+    {
+      "kind": "return",
+      "number": null,
+      "depth": 0,
+      "fromBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:22:7:30:1",
+      "toBlockId": "diagram-block/v1:function:src/global/reducers/users.ts:65:7:81:1",
+      "callStableId": "src/global/reducers/users.ts:77:9:80:4",
+      "label": "return",
+      "candidate": false,
+      "order": 16
+    }
+  ],
+  "summary": {
+    "processAxes": 5,
+    "functionAxes": 8,
+    "entryEvents": 6,
+    "callEvents": 8,
+    "returnEvents": 8
+  },
+  "viewId": "sequence-view/v1:bf5ed6e457aaa184",
+  "signature": "bf5ed6e457aaa184d010dadc023069b4670ef71f"
+}

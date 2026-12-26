@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1922" height="1243" viewBox="0 0 1922 1243" role="img" aria-label="updateUser static sequence diagram">
+<title>updateUser — static sequence diagram</title>
+<desc>Deterministic sequence view rendered from Neo4j-derived process traces and diagram blocks. Snapshot 2c4039832683f093; view sequence-view/v1:bf5ed6e457aaa184.</desc>
+<defs><marker id="arrow-call" markerWidth="10" markerHeight="10" refX="8.5" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#334155"/>
+    </marker><marker id="arrow-return" markerWidth="10" markerHeight="10" refX="8.5" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8"/>
+    </marker><marker id="arrow-entry" markerWidth="10" markerHeight="10" refX="8.5" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6d28d9"/>
+    </marker><marker id="arrow-candidate" markerWidth="10" markerHeight="10" refX="8.5" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#c2410c"/>
+    </marker></defs>
+<rect width="1922" height="1243" fill="#f8fafc"/>
+<text x="64" y="53" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="29" font-weight="700" fill="#0f172a">updateUser <tspan fill="#64748b" font-weight="400">· sequence diagram</tspan></text>
+<text x="64" y="79" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.5" fill="#64748b">Deterministic projection from the fact graph · block layer diagram-block/v1 · snapshot 2c4039832683f093</text>
+<text x="1858" y="51" text-anchor="end" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#0f172a">5 caller processes · 8 function blocks</text>
+<text x="1858" y="72" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#64748b">8 calls · 8 returns · max depth 2</text>
+<text x="1858" y="89" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" fill="#64748b">sequence-view/v1:bf5ed6e457aaa184</text>
+<rect x="68.0" y="108.0" width="544.0" height="39.0" rx="8" fill="#ede9fe" stroke="#c4b5fd" />
+<text x="340.0" y="122" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="9.6" font-weight="700" letter-spacing="0.45" fill="#5b21b6">PROCESSES · 4 · architecture block</text>
+<text x="340.0" y="137" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="10.5" fill="#5b21b6">global/actions/api</text>
+<rect x="620.0" y="108.0" width="130.0" height="39.0" rx="8" fill="#ede9fe" stroke="#c4b5fd" />
+<text x="685.0" y="122" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="9.6" font-weight="700" letter-spacing="0.45" fill="#5b21b6">PROCESSES · 1 · architecture block</text>
+<text x="685.0" y="137" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="10.5" fill="#5b21b6">actions/apiUpdaters</text>
+<rect x="758.0" y="108.0" width="544.0" height="39.0" rx="8" fill="#e0f2fe" stroke="#93c5fd" />
+<text x="1030.0" y="122" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="9.6" font-weight="700" letter-spacing="0.45" fill="#1e40af">FUNCTIONS · 4 · architecture block</text>
+<text x="1030.0" y="137" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="10.5" fill="#1e40af">global/reducers</text>
+<rect x="1310.0" y="108.0" width="544.0" height="39.0" rx="8" fill="#e0f2fe" stroke="#93c5fd" />
+<text x="1582.0" y="122" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="9.6" font-weight="700" letter-spacing="0.45" fill="#1e40af">FUNCTIONS · 4 · architecture block</text>
+<text x="1582.0" y="137" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="10.5" fill="#1e40af">util</text>
+<rect x="71.0" y="157.0" width="124.0" height="66.0" rx="11" fill="#f5f3ff" stroke="#c4b5fd" />
+<text x="133.0" y="172" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.8" fill="#5b21b6">PROCESS</text>
+<text x="133.0" y="191" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="13.2" font-weight="700" fill="#0f172a">loadFullUser</text>
+<text x="133.0" y="208" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="8.2" fill="#64748b">process block · shared 7</text>
+<text x="187" y="220" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="8.2" fill="#64748b">L46</text>
+<rect x="209.0" y="157.0" width="124.0" height="66.0" rx="11" fill="#f5f3ff" stroke="#c4b5fd" />
+<text x="271.0" y="172" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.8" fill="#5b21b6">PROCESS</text>
+<text x="271.0" y="191" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="13.2" font-weight="700" fill="#0f172a">setBotInfo</text>
+<text x="271.0" y="208" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="9.4" fill="#64748b">process block</text>
+<text x="325" y="220" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="8.2" fill="#64748b">L1619</text>
+<rect x="347.0" y="157.0" width="124.0" height="66.0" rx="11" fill="#f5f3ff" stroke="#c4b5fd" />
+<text x="409.0" y="172" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.8" fill="#5b21b6">PROCESS</text>
+<text x="409.0" y="191" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="13.2" font-weight="700" fill="#0f172a">updateContact</text>
+<text x="409.0" y="208" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="9.4" fill="#64748b">process block</text>
+<text x="463" y="220" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="8.2" fill="#64748b">L288</text>
+<rect x="485.0" y="157.0" width="124.0" height="66.0" rx="11" fill="#f5f3ff" stroke="#c4b5fd" />
+<text x="547.0" y="172" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.8" fill="#5b21b6">PROCESS</text>
+<text x="547.0" y="191" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="11.1" font-weight="700" fill="#0f172a">updateProfilePhoto</text>
+<text x="547.0" y="208" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="9.4" fill="#64748b">process block</text>
+<text x="601" y="220" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="8.2" fill="#64748b">L144</text>
+<rect x="623.0" y="157.0" width="124.0" height="66.0" rx="11" fill="#f5f3ff" stroke="#c4b5fd" />
+<text x="685.0" y="172" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.8" fill="#5b21b6">PROCESS</text>
+<text x="685.0" y="191" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="13.2" font-weight="700" fill="#0f172a">apiUpdate</text>
+<text x="685.0" y="208" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="8.2" fill="#64748b">process block · shared 7</text>
+<text x="739" y="220" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="8.2" fill="#64748b">L39</text>
+<rect x="761.0" y="157.0" width="124.0" height="66.0" rx="11" fill="#eff6ff" stroke="#d97706" stroke-width="1.8"/>
+<text x="823.0" y="172" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.8" fill="#1e40af">FUNCTION · TARGET</text>
+<text x="823.0" y="191" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="13.2" font-weight="700" fill="#0f172a">updateUser</text>
+<text x="823.0" y="208" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="7.8" fill="#64748b">function block · shared 5</text>
+<text x="877" y="220" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="8.2" fill="#64748b">L65</text>
+<rect x="899.0" y="157.0" width="124.0" height="66.0" rx="11" fill="#eff6ff" stroke="#93c5fd" />
+<text x="961.0" y="172" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.8" fill="#1e40af">FUNCTION</text>
+<text x="961.0" y="191" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="13.2" font-weight="700" fill="#0f172a">getUpdatedUser</text>
+<text x="961.0" y="208" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="8.6" fill="#64748b">function · context-only</text>
+<text x="1015" y="220" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="8.2" fill="#64748b">L142</text>
+<rect x="1037.0" y="157.0" width="124.0" height="66.0" rx="11" fill="#eff6ff" stroke="#93c5fd" />
+<text x="1099.0" y="172" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.8" fill="#1e40af">FUNCTION</text>
+<text x="1099.0" y="191" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="11.7" font-weight="700" fill="#0f172a">updateContactList</text>
+<text x="1099.0" y="208" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="8.6" fill="#64748b">function · context-only</text>
+<text x="1153" y="220" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="8.2" fill="#64748b">L32</text>
+<rect x="1175.0" y="157.0" width="124.0" height="66.0" rx="11" fill="#eff6ff" stroke="#93c5fd" />
+<text x="1237.0" y="172" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.8" fill="#1e40af">FUNCTION</text>
+<text x="1237.0" y="191" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="13.2" font-weight="700" fill="#0f172a">replaceUsers</text>
+<text x="1237.0" y="208" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="8.6" fill="#64748b">function · context-only</text>
+<text x="1291" y="220" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="8.2" fill="#64748b">L22</text>
+<rect x="1313.0" y="157.0" width="124.0" height="66.0" rx="11" fill="#eff6ff" stroke="#93c5fd" />
+<text x="1375.0" y="172" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.8" fill="#1e40af">FUNCTION</text>
+<text x="1375.0" y="191" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="13.2" font-weight="700" fill="#0f172a">areDeepEqual</text>
+<text x="1375.0" y="208" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="7.8" fill="#64748b">function block · shared 3</text>
+<text x="1429" y="220" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="8.2" fill="#64748b">L1</text>
+<rect x="1451.0" y="157.0" width="124.0" height="66.0" rx="11" fill="#eff6ff" stroke="#93c5fd" />
+<text x="1513.0" y="172" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.8" fill="#1e40af">FUNCTION</text>
+<text x="1513.0" y="191" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="13.2" font-weight="700" fill="#0f172a">omit</text>
+<text x="1513.0" y="208" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="7.8" fill="#64748b">function block · shared 8</text>
+<text x="1567" y="220" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="8.2" fill="#64748b">L69</text>
+<rect x="1589.0" y="157.0" width="124.0" height="66.0" rx="11" fill="#eff6ff" stroke="#93c5fd" />
+<text x="1651.0" y="172" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.8" fill="#1e40af">FUNCTION</text>
+<text x="1651.0" y="191" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="13.2" font-weight="700" fill="#0f172a">omitUndefined</text>
+<text x="1651.0" y="208" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="8.6" fill="#64748b">function · context-only</text>
+<text x="1705" y="220" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="8.2" fill="#64748b">L77</text>
+<rect x="1727.0" y="157.0" width="124.0" height="66.0" rx="11" fill="#eff6ff" stroke="#93c5fd" />
+<text x="1789.0" y="172" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.8" fill="#1e40af">FUNCTION</text>
+<text x="1789.0" y="191" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="13.2" font-weight="700" fill="#0f172a">unique</text>
+<text x="1789.0" y="208" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="7.8" fill="#64748b">function block · shared 5</text>
+<text x="1843" y="220" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="8.2" fill="#64748b">L128</text>
+<rect x="44.0" y="239.0" width="1834.0" height="268.0" rx="12" fill="#fbf9ff" stroke="#ede9fe" />
+<rect x="44.0" y="521.0" width="1834.0" height="560.0" rx="12" fill="#ffffff" stroke="#e2e8f0" />
+<line x1="133.0" y1="223" x2="133.0" y2="1087" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4 6"/>
+<circle cx="133.0" cy="223" r="3" fill="#c4b5fd"/>
+<line x1="271.0" y1="223" x2="271.0" y2="1087" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4 6"/>
+<circle cx="271.0" cy="223" r="3" fill="#c4b5fd"/>
+<line x1="409.0" y1="223" x2="409.0" y2="1087" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4 6"/>
+<circle cx="409.0" cy="223" r="3" fill="#c4b5fd"/>
+<line x1="547.0" y1="223" x2="547.0" y2="1087" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4 6"/>
+<circle cx="547.0" cy="223" r="3" fill="#c4b5fd"/>
+<line x1="685.0" y1="223" x2="685.0" y2="1087" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4 6"/>
+<circle cx="685.0" cy="223" r="3" fill="#c4b5fd"/>
+<line x1="823.0" y1="223" x2="823.0" y2="1087" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4 6"/>
+<circle cx="823.0" cy="223" r="3" fill="#93c5fd"/>
+<line x1="961.0" y1="223" x2="961.0" y2="1087" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4 6"/>
+<circle cx="961.0" cy="223" r="3" fill="#93c5fd"/>
+<line x1="1099.0" y1="223" x2="1099.0" y2="1087" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4 6"/>
+<circle cx="1099.0" cy="223" r="3" fill="#93c5fd"/>
+<line x1="1237.0" y1="223" x2="1237.0" y2="1087" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4 6"/>
+<circle cx="1237.0" cy="223" r="3" fill="#93c5fd"/>
+<line x1="1375.0" y1="223" x2="1375.0" y2="1087" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4 6"/>
+<circle cx="1375.0" cy="223" r="3" fill="#93c5fd"/>
+<line x1="1513.0" y1="223" x2="1513.0" y2="1087" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4 6"/>
+<circle cx="1513.0" cy="223" r="3" fill="#93c5fd"/>
+<line x1="1651.0" y1="223" x2="1651.0" y2="1087" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4 6"/>
+<circle cx="1651.0" cy="223" r="3" fill="#93c5fd"/>
+<line x1="1789.0" y1="223" x2="1789.0" y2="1087" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="4 6"/>
+<circle cx="1789.0" cy="223" r="3" fill="#93c5fd"/>
+<text x="52" y="262" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.5" font-weight="700" letter-spacing="0.6" fill="#6d28d9">ENTRY CONTEXT</text>
+<text x="1870" y="262" text-anchor="end" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="11" fill="#64748b">caller process blocks · static per-source ordering · not a runtime chronology</text>
+<text x="52" y="547" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.5" font-weight="700" letter-spacing="0.6" fill="#1e40af">CALL SEQUENCE</text>
+<text x="1870" y="547" text-anchor="end" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="11" fill="#64748b">depth-first lexical call order · line / column tie-break · static partial semantics</text>
+<path class="seq-entry-arrow" d="M 133.0 298.0 L 822.0 298.0" fill="none" stroke="#6d28d9" stroke-width="1.6"  marker-end="url(#arrow-entry)"/>
+<rect x="319.5" y="273.9" width="316.9" height="19.0" rx="4" fill="#f8fafc" stroke="#f8fafc" />
+<text x="478.0" y="287.0" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.1" font-weight="500"  fill="#0f172a">updateUser(global, userId, result.user) · L70</text>
+<text x="32" y="302" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#6d28d9">E1</text>
+<path class="seq-entry-arrow" d="M 271.0 337.0 L 822.0 337.0" fill="none" stroke="#6d28d9" stroke-width="1.6"  marker-end="url(#arrow-entry)"/>
+<rect x="341.1" y="312.9" width="411.8" height="19.0" rx="4" fill="#f8fafc" stroke="#f8fafc" />
+<text x="547.0" y="326.0" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.1" font-weight="500"  fill="#0f172a">updateUser( global, bot.id, { firstName: name, }, ) · L1644</text>
+<text x="32" y="341" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#6d28d9">E2</text>
+<path class="seq-entry-arrow" d="M 409.0 376.0 L 822.0 376.0" fill="none" stroke="#6d28d9" stroke-width="1.6"  marker-end="url(#arrow-entry)"/>
+<rect x="396.6" y="351.9" width="438.9" height="19.0" rx="4" fill="#f8fafc" stroke="#f8fafc" />
+<text x="616.0" y="365.0" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.1" font-weight="500"  fill="#0f172a">updateUser( global, user.id, { firstName, lastName, }, ) · L324</text>
+<text x="32" y="380" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#6d28d9">E3</text>
+<path class="seq-entry-arrow" d="M 547.0 415.0 L 822.0 415.0" fill="none" stroke="#6d28d9" stroke-width="1.6"  marker-end="url(#arrow-entry)"/>
+<rect x="441.8" y="390.9" width="486.3" height="19.0" rx="4" fill="#f8fafc" stroke="#f8fafc" />
+<text x="685.0" y="404.0" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.1" font-weight="500"  fill="#0f172a">updateUser(global, currentUserId, { avatarPhotoId: undefined }) · L151</text>
+<text x="32" y="419" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#6d28d9">E4</text>
+<path class="seq-entry-arrow" d="M 685.0 454.0 L 822.0 454.0" fill="none" stroke="#6d28d9" stroke-width="1.6"  marker-end="url(#arrow-entry)"/>
+<rect x="585.4" y="429.9" width="337.2" height="19.0" rx="4" fill="#f8fafc" stroke="#f8fafc" />
+<text x="754.0" y="443.0" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.1" font-weight="500"  fill="#0f172a">updateUser(global, update.id, update.user) · L64</text>
+<text x="32" y="458" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#6d28d9">E5</text>
+<path class="seq-entry-arrow" d="M 685.0 493.0 L 822.0 493.0" fill="none" stroke="#6d28d9" stroke-width="1.6"  marker-end="url(#arrow-entry)"/>
+<rect x="490.5" y="468.9" width="527.0" height="19.0" rx="4" fill="#f8fafc" stroke="#f8fafc" />
+<text x="754.0" y="482.0" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.1" font-weight="500"  fill="#0f172a">updateUser(global, update.userId, { emojiStatus: update.emojiStatus }) · L82</text>
+<text x="32" y="497" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#6d28d9">E6</text>
+<path class="seq-call-arrow" d="M 823.0 584.0 L 960.0 584.0" fill="none" stroke="#334155" stroke-width="1.7"  marker-end="url(#arrow-call)"/>
+<rect x="720.7" y="559.7" width="342.6" height="19.0" rx="4" fill="#f8fafc" stroke="#f8fafc" />
+<text x="892.0" y="573.0" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.3" font-weight="500"  fill="#0f172a">getUpdatedUser(global, userId, userUpdate) · L68</text>
+<text x="32" y="588" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1e40af">1</text>
+<path class="seq-call-arrow" d="M 961.0 623.0 L 1374.0 623.0" fill="none" stroke="#334155" stroke-width="1.7"  marker-end="url(#arrow-call)"/>
+<rect x="962.2" y="598.7" width="411.5" height="19.0" rx="4" fill="#f8fafc" stroke="#f8fafc" />
+<text x="1168.0" y="612.0" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.3" font-weight="500"  fill="#0f172a">areDeepEqual(user?.usernames, userUpdate.usernames) · L151</text>
+<text x="32" y="627" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1e40af">1.1</text>
+<path class="seq-return-arrow" d="M 1375.0 653.0 L 962.0 653.0" fill="none" stroke="#94a3b8" stroke-width="1.15" stroke-dasharray="5 4" marker-end="url(#arrow-return)"/>
+<text x="1168.0" y="645" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="10.2" font-style="italic" fill="#94a3b8">return</text>
+<path class="seq-call-arrow" d="M 961.0 688.0 L 1512.0 688.0" fill="none" stroke="#334155" stroke-width="1.7"  marker-end="url(#arrow-call)"/>
+<rect x="1113.9" y="663.7" width="246.2" height="19.0" rx="4" fill="#f8fafc" stroke="#f8fafc" />
+<text x="1237.0" y="677.0" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.3" font-weight="500"  fill="#0f172a">omit(userUpdate, omitProps) · L157</text>
+<text x="32" y="692" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1e40af">1.2</text>
+<path class="seq-return-arrow" d="M 1513.0 718.0 L 962.0 718.0" fill="none" stroke="#94a3b8" stroke-width="1.15" stroke-dasharray="5 4" marker-end="url(#arrow-return)"/>
+<text x="1237.0" y="710" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="10.2" font-style="italic" fill="#94a3b8">return</text>
+<path class="seq-call-arrow" d="M 961.0 753.0 L 1650.0 753.0" fill="none" stroke="#334155" stroke-width="1.7"  marker-end="url(#arrow-call)"/>
+<rect x="1186.3" y="728.7" width="239.3" height="19.0" rx="4" fill="#f8fafc" stroke="#f8fafc" />
+<text x="1306.0" y="742.0" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.3" font-weight="500"  fill="#0f172a">omitUndefined(updatedUser) · L164</text>
+<text x="32" y="757" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1e40af">1.3</text>
+<path class="seq-return-arrow" d="M 1651.0 783.0 L 962.0 783.0" fill="none" stroke="#94a3b8" stroke-width="1.15" stroke-dasharray="5 4" marker-end="url(#arrow-return)"/>
+<text x="1306.0" y="775" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="10.2" font-style="italic" fill="#94a3b8">return</text>
+<path class="seq-return-arrow" d="M 961.0 809.0 L 824.0 809.0" fill="none" stroke="#94a3b8" stroke-width="1.15" stroke-dasharray="5 4" marker-end="url(#arrow-return)"/>
+<text x="892.0" y="801" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="10.2" font-style="italic" fill="#94a3b8">return</text>
+<path class="seq-call-arrow" d="M 823.0 844.0 L 1098.0 844.0" fill="none" stroke="#334155" stroke-width="1.7"  marker-end="url(#arrow-call)"/>
+<rect x="796.6" y="819.7" width="328.8" height="19.0" rx="4" fill="#f8fafc" stroke="#f8fafc" />
+<text x="961.0" y="833.0" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.3" font-weight="500"  fill="#0f172a">updateContactList(global, [updatedUser]) · L74</text>
+<text x="32" y="848" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1e40af">2</text>
+<path class="seq-call-arrow" d="M 1099.0 883.0 L 1788.0 883.0" fill="none" stroke="#334155" stroke-width="1.7"  marker-end="url(#arrow-call)"/>
+<rect x="1231.4" y="858.7" width="425.3" height="19.0" rx="4" fill="#f8fafc" stroke="#f8fafc" />
+<text x="1444.0" y="872.0" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.3" font-weight="500"  fill="#0f172a">unique([ ...addedContactUserIds, ...contactUserIds, ]) · L50</text>
+<text x="32" y="887" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1e40af">2.1</text>
+<path class="seq-return-arrow" d="M 1789.0 913.0 L 1100.0 913.0" fill="none" stroke="#94a3b8" stroke-width="1.15" stroke-dasharray="5 4" marker-end="url(#arrow-return)"/>
+<text x="1444.0" y="905" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="10.2" font-style="italic" fill="#94a3b8">return</text>
+<path class="seq-call-arrow" d="M 1099.0 948.0 L 1374.0 948.0" fill="none" stroke="#334155" stroke-width="1.7"  marker-end="url(#arrow-call)"/>
+<rect x="1034.7" y="923.7" width="404.6" height="19.0" rx="4" fill="#f8fafc" stroke="#f8fafc" />
+<text x="1237.0" y="937.0" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.3" font-weight="500"  fill="#0f172a">areDeepEqual(contactUserIds, updatedContactUserIds) · L55</text>
+<text x="32" y="952" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1e40af">2.2</text>
+<path class="seq-return-arrow" d="M 1375.0 978.0 L 1100.0 978.0" fill="none" stroke="#94a3b8" stroke-width="1.15" stroke-dasharray="5 4" marker-end="url(#arrow-return)"/>
+<text x="1237.0" y="970" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="10.2" font-style="italic" fill="#94a3b8">return</text>
+<path class="seq-return-arrow" d="M 1099.0 1004.0 L 824.0 1004.0" fill="none" stroke="#94a3b8" stroke-width="1.15" stroke-dasharray="5 4" marker-end="url(#arrow-return)"/>
+<text x="961.0" y="996" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="10.2" font-style="italic" fill="#94a3b8">return</text>
+<path class="seq-call-arrow" d="M 823.0 1039.0 L 1236.0 1039.0" fill="none" stroke="#334155" stroke-width="1.7"  marker-end="url(#arrow-call)"/>
+<rect x="807.0" y="1014.7" width="445.9" height="19.0" rx="4" fill="#f8fafc" stroke="#f8fafc" />
+<text x="1030.0" y="1028.0" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.3" font-weight="500"  fill="#0f172a">replaceUsers(global, { ...byId, [userId]: updatedUser, }) · L77</text>
+<text x="32" y="1043" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="700" fill="#1e40af">3</text>
+<path class="seq-return-arrow" d="M 1237.0 1069.0 L 824.0 1069.0" fill="none" stroke="#94a3b8" stroke-width="1.15" stroke-dasharray="5 4" marker-end="url(#arrow-return)"/>
+<text x="1030.0" y="1061" text-anchor="middle" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="10.2" font-style="italic" fill="#94a3b8">return</text>
+<line x1="64" y1="1093" x2="1858" y2="1093" stroke="#e2e8f0" stroke-width="1"/>
+<line x1="64" y1="1113" x2="108" y2="1113" stroke="#334155" stroke-width="1.7" marker-end="url(#arrow-call)"/>
+<text x="118" y="1117" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="11.2" fill="#0f172a">lexical call</text>
+<line x1="244" y1="1113" x2="288" y2="1113" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#arrow-return)"/>
+<text x="298" y="1117" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="11.2" fill="#0f172a">return</text>
+<line x1="374" y1="1113" x2="418" y2="1113" stroke="#c2410c" stroke-width="1.7" stroke-dasharray="6 3" marker-end="url(#arrow-candidate)"/>
+<text x="428" y="1117" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="11.2" fill="#0f172a">candidate dispatch</text>
+<rect x="584.0" y="1103.0" width="24.0" height="16.0" rx="4" fill="#e0f2fe" stroke="#93c5fd" />
+<text x="616" y="1117" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="11.2" fill="#0f172a">architecture-block group band (path-derived)</text>
+<rect x="964.0" y="1103.0" width="24.0" height="16.0" rx="4" fill="#ede9fe" stroke="#c4b5fd" />
+<text x="996" y="1117" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="11.2" fill="#0f172a">process-context band</text>
+<rect x="1176.0" y="1102.0" width="24.0" height="18.0" rx="5" fill="#eff6ff" stroke="#d97706" stroke-width="1.7"/>
+<text x="1208" y="1117" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="11.2" fill="#0f172a">target function block</text>
+<text x="64" y="1145" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="10.8" fill="#64748b">Order: calls are expanded depth-first in lexical source order (line, column); message numbers 1, 1.1, … are syntactic, not runtime timestamps.</text>
+<text x="64" y="1163" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="10.8" fill="#64748b">Entry messages E1… are alternative static caller contexts, sorted by architecture path → process label → source line; their order is not a runtime chronology.</text>
+<text x="64" y="1181" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="10.8" fill="#64748b">A static graph does not assert conditions, loops, async interleavings or return values. Candidate edges are marked orange.</text>
+<text x="64" y="1199" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="10.8" fill="#64748b">View sequence-view/v1:bf5ed6e457aaa184 · view signature bf5ed6e457aaa184d010dadc023069b4670ef71f · block signature 2f822f3228736936a066709615d39681ec6185f7 · built from snapshot 2c4039832683f093.</text>
+</svg>

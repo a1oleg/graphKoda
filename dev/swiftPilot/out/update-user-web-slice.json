@@ -1,0 +1,1055 @@
+{
+  "schema": "graphKoda.thinSlice.v0",
+  "language": "typescript",
+  "source": "existing canonical DuckDB/Parquet catalog (projection, read-only)",
+  "generatedAt": "2026-12-23T15:15:26.336872+00:00",
+  "provenance": {
+    "id": "8e3ebb54f2e4bfa46a4048aeff6fa62cd4032332518ad3e70bb54d77e2b60448",
+    "extractor_commit": "8b7ca681c941bf5d8d1e52002636217ad35eca7d",
+    "extractor_dirty_fingerprint": "78fe769b4e4b3d7f1b7a385defe80d53ad2a787f4ca0d668aa7d674f9916835d",
+    "source_revision": "28ffcf710b15571e5a2f7bb3bdce3fc90fc8ec80",
+    "source_dirty_fingerprint": null,
+    "extraction_options": "{}",
+    "extracted_at": "2026-12-21T10:53:07.698Z"
+  },
+  "entry": {
+    "id": "src/global/reducers/users.ts:65:7:81:1",
+    "name": "updateUser",
+    "file": "src/global/reducers/users.ts",
+    "startLine": 65,
+    "endLine": 81
+  },
+  "nodes": [
+    {
+      "id": "src/global/reducers/users.ts:142:0:165:1",
+      "kind": "Function",
+      "name": "getUpdatedUser",
+      "labels": [
+        "Declaration",
+        "Fn",
+        "ValueDeclaration",
+        "CallableDeclaration",
+        "DeveloperDefined",
+        "FunctionImplementation"
+      ],
+      "container": null,
+      "startLine": 142,
+      "endLine": 165,
+      "depth": 1
+    },
+    {
+      "id": "src/global/reducers/users.ts:142:24:142:43",
+      "kind": "Parameter",
+      "name": "global",
+      "labels": [
+        "ValueSlot",
+        "Declaration",
+        "ValueDeclaration",
+        "DeveloperDefined",
+        "Parameter",
+        "SyntaxComposition",
+        "CodeEntity"
+      ]
+    },
+    {
+      "id": "src/global/reducers/users.ts:142:45:142:59",
+      "kind": "Parameter",
+      "name": "userId",
+      "labels": [
+        "ValueSlot",
+        "Declaration",
+        "ValueDeclaration",
+        "DeveloperDefined",
+        "Parameter",
+        "SyntaxComposition",
+        "CodeEntity"
+      ]
+    },
+    {
+      "id": "src/global/reducers/users.ts:142:61:142:89",
+      "kind": "Parameter",
+      "name": "userUpdate",
+      "labels": [
+        "ValueSlot",
+        "Declaration",
+        "ValueDeclaration",
+        "DeveloperDefined",
+        "Parameter",
+        "Value",
+        "SyntaxComposition",
+        "CodeEntity"
+      ]
+    },
+    {
+      "id": "src/global/reducers/users.ts:147:26:147:30",
+      "kind": "Branch",
+      "name": "user",
+      "labels": [
+        "ValueAccess",
+        "Branch",
+        "Reference",
+        "ValueReference",
+        "Flow",
+        "Operand",
+        "ValueRead"
+      ],
+      "startLine": 147,
+      "endLine": 147,
+      "ownerFnId": "src/global/reducers/users.ts:142:0:165:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:147:35:147:45",
+      "kind": "Branch",
+      "name": "!user.isMin",
+      "labels": [
+        "CodeEntity",
+        "SyntaxPart",
+        "SyntaxContainer",
+        "System",
+        "Flow",
+        "ValueAccess",
+        "Branch",
+        "Operand",
+        "ValueRead",
+        "SyntaxComposition"
+      ],
+      "startLine": 147,
+      "endLine": 147,
+      "ownerFnId": "src/global/reducers/users.ts:142:0:165:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:147:6:147:22",
+      "kind": "Branch",
+      "name": "condition",
+      "labels": [
+        "CodeEntity",
+        "SyntaxPart",
+        "ValueRead",
+        "SyntaxContainer",
+        "System",
+        "Flow",
+        "ValueAccess",
+        "Branch",
+        "SyntaxComposition"
+      ],
+      "startLine": 147,
+      "endLine": 147,
+      "ownerFnId": "src/global/reducers/users.ts:142:0:165:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:151:6:151:57",
+      "kind": "Call",
+      "name": "areDeepEqual",
+      "labels": [
+        "Flow",
+        "ExecutionOccurrence",
+        "Operation",
+        "Call",
+        "CallResult",
+        "CallSite",
+        "Branch",
+        "Request",
+        "Start",
+        "PredicateCall"
+      ],
+      "startLine": 151,
+      "endLine": 151,
+      "ownerFnId": "src/global/reducers/users.ts:142:0:165:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:152:4:152:31",
+      "kind": "Call",
+      "name": "omitProps.push",
+      "labels": [
+        "Operation",
+        "Call",
+        "CallResult",
+        "Op",
+        "System",
+        "Collection",
+        "Start",
+        "Method",
+        "CodeEntity",
+        "SyntaxPart",
+        "SyntaxComposition"
+      ],
+      "startLine": 152,
+      "endLine": 152,
+      "ownerFnId": "src/global/reducers/users.ts:142:0:165:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:157:7:157:34",
+      "kind": "Call",
+      "name": "omit",
+      "labels": [
+        "ExecutionOccurrence",
+        "Operation",
+        "Call",
+        "CallResult",
+        "CallSite"
+      ],
+      "startLine": 157,
+      "endLine": 157,
+      "ownerFnId": "src/global/reducers/users.ts:142:0:165:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:160:26:160:42",
+      "kind": "Branch",
+      "name": "!updatedUser.type",
+      "labels": [
+        "CodeEntity",
+        "SyntaxPart",
+        "SyntaxContainer",
+        "System",
+        "Flow",
+        "ValueAccess",
+        "Branch",
+        "Operand",
+        "ValueRead",
+        "SyntaxComposition"
+      ],
+      "startLine": 160,
+      "endLine": 160,
+      "ownerFnId": "src/global/reducers/users.ts:142:0:165:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:160:7:160:21",
+      "kind": "Branch",
+      "name": "!updatedUser.id",
+      "labels": [
+        "CodeEntity",
+        "SyntaxPart",
+        "ValueRead",
+        "SyntaxContainer",
+        "System",
+        "Flow",
+        "ValueAccess",
+        "Branch",
+        "SyntaxComposition"
+      ],
+      "startLine": 160,
+      "endLine": 160,
+      "ownerFnId": "src/global/reducers/users.ts:142:0:165:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:164:9:164:35",
+      "kind": "Call",
+      "name": "omitUndefined",
+      "labels": [
+        "ExecutionOccurrence",
+        "Operation",
+        "Call",
+        "CallResult",
+        "ValueRead",
+        "ValueAccess",
+        "CallSite",
+        "Start",
+        "ValuePass",
+        "CodeEntity",
+        "SyntaxPart",
+        "Value",
+        "Op",
+        "CallBoundary",
+        "SyntaxComposition"
+      ],
+      "startLine": 164,
+      "endLine": 164,
+      "ownerFnId": "src/global/reducers/users.ts:142:0:165:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:22:52:22:61",
+      "kind": "Parameter",
+      "name": "global",
+      "labels": [
+        "ValueSlot",
+        "Declaration",
+        "ValueDeclaration",
+        "DeveloperDefined",
+        "Parameter",
+        "SyntaxComposition",
+        "CodeEntity"
+      ]
+    },
+    {
+      "id": "src/global/reducers/users.ts:22:63:22:95",
+      "kind": "Parameter",
+      "name": "newById",
+      "labels": [
+        "ValueSlot",
+        "Declaration",
+        "ValueDeclaration",
+        "DeveloperDefined",
+        "Parameter",
+        "SyntaxComposition",
+        "CodeEntity"
+      ]
+    },
+    {
+      "id": "src/global/reducers/users.ts:22:7:30:1",
+      "kind": "Function",
+      "name": "replaceUsers",
+      "labels": [
+        "Declaration",
+        "Fn",
+        "ValueDeclaration",
+        "CallableDeclaration",
+        "FunctionImplementation",
+        "GenericDeclaration",
+        "DeveloperDefined"
+      ],
+      "container": null,
+      "startLine": 22,
+      "endLine": 30,
+      "depth": 1
+    },
+    {
+      "id": "src/global/reducers/users.ts:32:0:63:1",
+      "kind": "Function",
+      "name": "updateContactList",
+      "labels": [
+        "Declaration",
+        "Fn",
+        "ValueDeclaration",
+        "CallableDeclaration",
+        "FunctionImplementation",
+        "GenericDeclaration",
+        "DeveloperDefined"
+      ],
+      "container": null,
+      "startLine": 32,
+      "endLine": 63,
+      "depth": 1
+    },
+    {
+      "id": "src/global/reducers/users.ts:32:50:32:59",
+      "kind": "Parameter",
+      "name": "global",
+      "labels": [
+        "ValueSlot",
+        "Declaration",
+        "ValueDeclaration",
+        "DeveloperDefined",
+        "Parameter",
+        "SyntaxComposition",
+        "CodeEntity"
+      ]
+    },
+    {
+      "id": "src/global/reducers/users.ts:32:61:32:84",
+      "kind": "Parameter",
+      "name": "updatedUsers",
+      "labels": [
+        "Collection",
+        "ValueSlot",
+        "Declaration",
+        "ValueDeclaration",
+        "DeveloperDefined",
+        "Parameter",
+        "SyntaxComposition",
+        "CodeEntity"
+      ]
+    },
+    {
+      "id": "src/global/reducers/users.ts:35:7:35:21",
+      "kind": "Branch",
+      "name": "contactUserIds",
+      "labels": [
+        "ValueAccess",
+        "Branch",
+        "Reference",
+        "SyntaxPart",
+        "ValueReference",
+        "Flow",
+        "ValueRead",
+        "CodeEntity",
+        "Value",
+        "Collection",
+        "SyntaxComposition"
+      ],
+      "startLine": 35,
+      "endLine": 35,
+      "ownerFnId": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:40:2:46:4",
+      "kind": "Call",
+      "name": "updatedUsers.forEach",
+      "labels": [
+        "Operation",
+        "Call",
+        "CallResult",
+        "Op",
+        "System",
+        "Collection",
+        "Start",
+        "Method",
+        "SubStep",
+        "CodeEntity",
+        "SyntaxPart",
+        "SyntaxComposition"
+      ],
+      "startLine": 40,
+      "endLine": 46,
+      "ownerFnId": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:41:8:41:17",
+      "kind": "Branch",
+      "name": "isContact",
+      "labels": [
+        "ValueAccess",
+        "Branch",
+        "Reference",
+        "ValueReference",
+        "Flow",
+        "ValueRead"
+      ],
+      "startLine": 41,
+      "endLine": 41,
+      "ownerFnId": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:42:6:42:34",
+      "kind": "Call",
+      "name": "addedContactUserIds.push",
+      "labels": [
+        "Operation",
+        "Call",
+        "CallResult",
+        "Method",
+        "CodeEntity",
+        "SyntaxPart",
+        "Op",
+        "Collection",
+        "System",
+        "SyntaxComposition",
+        "Start"
+      ],
+      "startLine": 42,
+      "endLine": 42,
+      "ownerFnId": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:44:6:44:35",
+      "kind": "Call",
+      "name": "removedContactUserIds.add",
+      "labels": [
+        "Operation",
+        "Call",
+        "ValueRead",
+        "CallResult",
+        "Method",
+        "CodeEntity",
+        "SyntaxPart",
+        "Op",
+        "System",
+        "SyntaxComposition",
+        "Start",
+        "ValueAccess"
+      ],
+      "startLine": 44,
+      "endLine": 44,
+      "ownerFnId": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:48:38:48:64",
+      "kind": "Branch",
+      "name": "!removedContactUserIds.size",
+      "labels": [
+        "CodeEntity",
+        "SyntaxPart",
+        "SyntaxContainer",
+        "System",
+        "Flow",
+        "ValueAccess",
+        "Branch",
+        "Operand",
+        "ValueRead",
+        "SyntaxComposition"
+      ],
+      "startLine": 48,
+      "endLine": 48,
+      "ownerFnId": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:48:7:48:33",
+      "kind": "Branch",
+      "name": "!addedContactUserIds.length",
+      "labels": [
+        "CodeEntity",
+        "SyntaxPart",
+        "ValueRead",
+        "SyntaxContainer",
+        "System",
+        "Flow",
+        "ValueAccess",
+        "Branch",
+        "SyntaxComposition"
+      ],
+      "startLine": 48,
+      "endLine": 48,
+      "ownerFnId": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:50:32:53:4",
+      "kind": "Call",
+      "name": "unique",
+      "labels": [
+        "ExecutionOccurrence",
+        "Operation",
+        "Call",
+        "SyntaxComposition",
+        "CallResult",
+        "CallSite",
+        "CodeEntity"
+      ],
+      "startLine": 50,
+      "endLine": 53,
+      "ownerFnId": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:50:32:53:51",
+      "kind": "Call",
+      "name": "unique([\n    ...addedContactUserIds,\n    ...contactUserIds,\n  ]).filter",
+      "labels": [
+        "Operation",
+        "Pull",
+        "Call",
+        "Primitive",
+        "CallResult",
+        "CodeEntity",
+        "SyntaxPart",
+        "Shift",
+        "Method",
+        "SyntaxComposition",
+        "Op",
+        "CallBoundary"
+      ],
+      "startLine": 50,
+      "endLine": 53,
+      "ownerFnId": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:53:21:53:50",
+      "kind": "Call",
+      "name": "removedContactUserIds.has",
+      "labels": [
+        "Operation",
+        "Call",
+        "CallResult",
+        "Method",
+        "CodeEntity",
+        "SyntaxPart",
+        "Op",
+        "System",
+        "CallBoundary"
+      ],
+      "startLine": 53,
+      "endLine": 53,
+      "ownerFnId": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:55:6:55:57",
+      "kind": "Call",
+      "name": "areDeepEqual",
+      "labels": [
+        "Flow",
+        "ExecutionOccurrence",
+        "Operation",
+        "Call",
+        "CallResult",
+        "CallSite",
+        "Branch",
+        "Request",
+        "Start",
+        "PredicateCall"
+      ],
+      "startLine": 55,
+      "endLine": 55,
+      "ownerFnId": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:65:50:65:59",
+      "kind": "Parameter",
+      "name": "global",
+      "labels": [
+        "ValueSlot",
+        "Declaration",
+        "ValueDeclaration",
+        "DeveloperDefined",
+        "Parameter",
+        "Value",
+        "SyntaxComposition",
+        "CodeEntity"
+      ]
+    },
+    {
+      "id": "src/global/reducers/users.ts:65:61:65:75",
+      "kind": "Parameter",
+      "name": "userId",
+      "labels": [
+        "ValueSlot",
+        "Declaration",
+        "ValueDeclaration",
+        "DeveloperDefined",
+        "Parameter",
+        "SyntaxComposition",
+        "CodeEntity",
+        "Value"
+      ]
+    },
+    {
+      "id": "src/global/reducers/users.ts:65:77:65:105",
+      "kind": "Parameter",
+      "name": "userUpdate",
+      "labels": [
+        "ValueSlot",
+        "Declaration",
+        "ValueDeclaration",
+        "DeveloperDefined",
+        "Parameter",
+        "SyntaxComposition",
+        "CodeEntity",
+        "Value"
+      ]
+    },
+    {
+      "id": "src/global/reducers/users.ts:65:7:81:1",
+      "kind": "Function",
+      "name": "updateUser",
+      "labels": [
+        "Declaration",
+        "Fn",
+        "ValueDeclaration",
+        "CallableDeclaration",
+        "FunctionImplementation",
+        "GenericDeclaration",
+        "DeveloperDefined"
+      ],
+      "container": null,
+      "startLine": 65,
+      "endLine": 81,
+      "depth": 0
+    },
+    {
+      "id": "src/global/reducers/users.ts:68:22:68:64",
+      "kind": "Call",
+      "name": "getUpdatedUser",
+      "labels": [
+        "ExecutionOccurrence",
+        "Operation",
+        "Call",
+        "CallResult",
+        "CallSite"
+      ],
+      "startLine": 68,
+      "endLine": 68,
+      "ownerFnId": "src/global/reducers/users.ts:65:7:81:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:69:7:69:18",
+      "kind": "Branch",
+      "name": "updatedUser",
+      "labels": [
+        "ValueAccess",
+        "Branch",
+        "Reference",
+        "SyntaxPart",
+        "ValueReference",
+        "Flow",
+        "ValueRead",
+        "CodeEntity",
+        "Value",
+        "SyntaxComposition"
+      ],
+      "startLine": 69,
+      "endLine": 69,
+      "ownerFnId": "src/global/reducers/users.ts:65:7:81:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:73:6:73:31",
+      "kind": "Branch",
+      "name": "in",
+      "labels": [
+        "Flow",
+        "Operation",
+        "ValueConsumption",
+        "ValueAccess",
+        "Branch",
+        "PredicateOperator",
+        "SyntaxComposition",
+        "ValueRead",
+        "CodeEntity"
+      ],
+      "startLine": 73,
+      "endLine": 73,
+      "ownerFnId": "src/global/reducers/users.ts:65:7:81:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:74:13:74:53",
+      "kind": "Call",
+      "name": "updateContactList",
+      "labels": [
+        "ExecutionOccurrence",
+        "Operation",
+        "Call",
+        "CallResult",
+        "CallSite",
+        "CodeEntity",
+        "Start",
+        "SyntaxPart",
+        "Op"
+      ],
+      "startLine": 74,
+      "endLine": 74,
+      "ownerFnId": "src/global/reducers/users.ts:65:7:81:1"
+    },
+    {
+      "id": "src/global/reducers/users.ts:77:9:80:4",
+      "kind": "Call",
+      "name": "replaceUsers",
+      "labels": [
+        "ExecutionOccurrence",
+        "Operation",
+        "Call",
+        "ValueRead",
+        "CallResult",
+        "CallSite",
+        "CodeEntity",
+        "Start",
+        "SyntaxPart",
+        "Value"
+      ],
+      "startLine": 77,
+      "endLine": 80,
+      "ownerFnId": "src/global/reducers/users.ts:65:7:81:1"
+    }
+  ],
+  "relationships": [
+    {
+      "signature": "CALLS:src/global/reducers/users.ts:68:22:68:64->src/global/reducers/users.ts:142:0:165:1",
+      "type": "CALLS",
+      "from": "src/global/reducers/users.ts:68:22:68:64",
+      "to": "src/global/reducers/users.ts:142:0:165:1"
+    },
+    {
+      "signature": "CALLS:src/global/reducers/users.ts:74:13:74:53->src/global/reducers/users.ts:32:0:63:1",
+      "type": "CALLS",
+      "from": "src/global/reducers/users.ts:74:13:74:53",
+      "to": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "signature": "CALLS:src/global/reducers/users.ts:77:9:80:4->src/global/reducers/users.ts:22:7:30:1",
+      "type": "CALLS",
+      "from": "src/global/reducers/users.ts:77:9:80:4",
+      "to": "src/global/reducers/users.ts:22:7:30:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:147:26:147:30->src/global/reducers/users.ts:142:0:165:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:147:26:147:30",
+      "to": "src/global/reducers/users.ts:142:0:165:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:147:35:147:45->src/global/reducers/users.ts:142:0:165:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:147:35:147:45",
+      "to": "src/global/reducers/users.ts:142:0:165:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:147:6:147:22->src/global/reducers/users.ts:142:0:165:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:147:6:147:22",
+      "to": "src/global/reducers/users.ts:142:0:165:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:151:6:151:57->src/global/reducers/users.ts:142:0:165:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:151:6:151:57",
+      "to": "src/global/reducers/users.ts:142:0:165:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:152:4:152:31->src/global/reducers/users.ts:142:0:165:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:152:4:152:31",
+      "to": "src/global/reducers/users.ts:142:0:165:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:157:7:157:34->src/global/reducers/users.ts:142:0:165:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:157:7:157:34",
+      "to": "src/global/reducers/users.ts:142:0:165:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:160:26:160:42->src/global/reducers/users.ts:142:0:165:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:160:26:160:42",
+      "to": "src/global/reducers/users.ts:142:0:165:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:160:7:160:21->src/global/reducers/users.ts:142:0:165:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:160:7:160:21",
+      "to": "src/global/reducers/users.ts:142:0:165:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:164:9:164:35->src/global/reducers/users.ts:142:0:165:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:164:9:164:35",
+      "to": "src/global/reducers/users.ts:142:0:165:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:35:7:35:21->src/global/reducers/users.ts:32:0:63:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:35:7:35:21",
+      "to": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:40:2:46:4->src/global/reducers/users.ts:32:0:63:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:40:2:46:4",
+      "to": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:41:8:41:17->src/global/reducers/users.ts:32:0:63:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:41:8:41:17",
+      "to": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:42:6:42:34->src/global/reducers/users.ts:32:0:63:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:42:6:42:34",
+      "to": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:44:6:44:35->src/global/reducers/users.ts:32:0:63:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:44:6:44:35",
+      "to": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:48:38:48:64->src/global/reducers/users.ts:32:0:63:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:48:38:48:64",
+      "to": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:48:7:48:33->src/global/reducers/users.ts:32:0:63:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:48:7:48:33",
+      "to": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:50:32:53:4->src/global/reducers/users.ts:32:0:63:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:50:32:53:4",
+      "to": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:50:32:53:51->src/global/reducers/users.ts:32:0:63:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:50:32:53:51",
+      "to": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:53:21:53:50->src/global/reducers/users.ts:32:0:63:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:53:21:53:50",
+      "to": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:55:6:55:57->src/global/reducers/users.ts:32:0:63:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:55:6:55:57",
+      "to": "src/global/reducers/users.ts:32:0:63:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:68:22:68:64->src/global/reducers/users.ts:65:7:81:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:68:22:68:64",
+      "to": "src/global/reducers/users.ts:65:7:81:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:69:7:69:18->src/global/reducers/users.ts:65:7:81:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:69:7:69:18",
+      "to": "src/global/reducers/users.ts:65:7:81:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:73:6:73:31->src/global/reducers/users.ts:65:7:81:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:73:6:73:31",
+      "to": "src/global/reducers/users.ts:65:7:81:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:74:13:74:53->src/global/reducers/users.ts:65:7:81:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:74:13:74:53",
+      "to": "src/global/reducers/users.ts:65:7:81:1"
+    },
+    {
+      "signature": "ENCLOSED_BY:src/global/reducers/users.ts:77:9:80:4->src/global/reducers/users.ts:65:7:81:1",
+      "type": "ENCLOSED_BY",
+      "from": "src/global/reducers/users.ts:77:9:80:4",
+      "to": "src/global/reducers/users.ts:65:7:81:1"
+    },
+    {
+      "signature": "HAS_PARAMETER:src/global/reducers/users.ts:142:0:165:1->src/global/reducers/users.ts:142:24:142:43",
+      "type": "HAS_PARAMETER",
+      "from": "src/global/reducers/users.ts:142:0:165:1",
+      "to": "src/global/reducers/users.ts:142:24:142:43"
+    },
+    {
+      "signature": "HAS_PARAMETER:src/global/reducers/users.ts:142:0:165:1->src/global/reducers/users.ts:142:45:142:59",
+      "type": "HAS_PARAMETER",
+      "from": "src/global/reducers/users.ts:142:0:165:1",
+      "to": "src/global/reducers/users.ts:142:45:142:59"
+    },
+    {
+      "signature": "HAS_PARAMETER:src/global/reducers/users.ts:142:0:165:1->src/global/reducers/users.ts:142:61:142:89",
+      "type": "HAS_PARAMETER",
+      "from": "src/global/reducers/users.ts:142:0:165:1",
+      "to": "src/global/reducers/users.ts:142:61:142:89"
+    },
+    {
+      "signature": "HAS_PARAMETER:src/global/reducers/users.ts:22:7:30:1->src/global/reducers/users.ts:22:52:22:61",
+      "type": "HAS_PARAMETER",
+      "from": "src/global/reducers/users.ts:22:7:30:1",
+      "to": "src/global/reducers/users.ts:22:52:22:61"
+    },
+    {
+      "signature": "HAS_PARAMETER:src/global/reducers/users.ts:22:7:30:1->src/global/reducers/users.ts:22:63:22:95",
+      "type": "HAS_PARAMETER",
+      "from": "src/global/reducers/users.ts:22:7:30:1",
+      "to": "src/global/reducers/users.ts:22:63:22:95"
+    },
+    {
+      "signature": "HAS_PARAMETER:src/global/reducers/users.ts:32:0:63:1->src/global/reducers/users.ts:32:50:32:59",
+      "type": "HAS_PARAMETER",
+      "from": "src/global/reducers/users.ts:32:0:63:1",
+      "to": "src/global/reducers/users.ts:32:50:32:59"
+    },
+    {
+      "signature": "HAS_PARAMETER:src/global/reducers/users.ts:32:0:63:1->src/global/reducers/users.ts:32:61:32:84",
+      "type": "HAS_PARAMETER",
+      "from": "src/global/reducers/users.ts:32:0:63:1",
+      "to": "src/global/reducers/users.ts:32:61:32:84"
+    },
+    {
+      "signature": "HAS_PARAMETER:src/global/reducers/users.ts:65:7:81:1->src/global/reducers/users.ts:65:50:65:59",
+      "type": "HAS_PARAMETER",
+      "from": "src/global/reducers/users.ts:65:7:81:1",
+      "to": "src/global/reducers/users.ts:65:50:65:59"
+    },
+    {
+      "signature": "HAS_PARAMETER:src/global/reducers/users.ts:65:7:81:1->src/global/reducers/users.ts:65:61:65:75",
+      "type": "HAS_PARAMETER",
+      "from": "src/global/reducers/users.ts:65:7:81:1",
+      "to": "src/global/reducers/users.ts:65:61:65:75"
+    },
+    {
+      "signature": "HAS_PARAMETER:src/global/reducers/users.ts:65:7:81:1->src/global/reducers/users.ts:65:77:65:105",
+      "type": "HAS_PARAMETER",
+      "from": "src/global/reducers/users.ts:65:7:81:1",
+      "to": "src/global/reducers/users.ts:65:77:65:105"
+    }
+  ],
+  "stats": {
+    "nodesByKind": {
+      "Branch": 11,
+      "Call": 14,
+      "Function": 4,
+      "Parameter": 10
+    },
+    "relationshipsByType": {
+      "CALLS": 3,
+      "ENCLOSED_BY": 25,
+      "HAS_PARAMETER": 10
+    },
+    "resolution": {
+      "resolved": 8,
+      "ambiguous": 0,
+      "unresolved": 6
+    },
+    "resolutionReasons": {
+      "no-canonical-CALLS-edge": 6
+    },
+    "unresolvedCallNames": {
+      "addedContactUserIds.push": 1,
+      "omitProps.push": 1,
+      "removedContactUserIds.add": 1,
+      "removedContactUserIds.has": 1,
+      "unique([\n    ...addedContactUserIds,\n    ...contactUserIds,\n  ]).filter": 1,
+      "updatedUsers.forEach": 1
+    },
+    "callTargetsInSlice": 3,
+    "callTargetsOutsideSlice": 5,
+    "functions": [
+      {
+        "id": "src/global/reducers/users.ts:65:7:81:1",
+        "name": "updateUser",
+        "container": null,
+        "file": "src/global/reducers/users.ts",
+        "startLine": 65,
+        "endLine": 81,
+        "depth": 0,
+        "params": 3,
+        "calls": 3,
+        "resolvedCalls": 3,
+        "branches": 2,
+        "loops": 0
+      },
+      {
+        "id": "src/global/reducers/users.ts:22:7:30:1",
+        "name": "replaceUsers",
+        "container": null,
+        "file": "src/global/reducers/users.ts",
+        "startLine": 22,
+        "endLine": 30,
+        "depth": 1,
+        "params": 2,
+        "calls": 0,
+        "resolvedCalls": 0,
+        "branches": 0,
+        "loops": 0
+      },
+      {
+        "id": "src/global/reducers/users.ts:32:0:63:1",
+        "name": "updateContactList",
+        "container": null,
+        "file": "src/global/reducers/users.ts",
+        "startLine": 32,
+        "endLine": 63,
+        "depth": 1,
+        "params": 2,
+        "calls": 7,
+        "resolvedCalls": 2,
+        "branches": 4,
+        "loops": 0
+      },
+      {
+        "id": "src/global/reducers/users.ts:142:0:165:1",
+        "name": "getUpdatedUser",
+        "container": null,
+        "file": "src/global/reducers/users.ts",
+        "startLine": 142,
+        "endLine": 165,
+        "depth": 1,
+        "params": 3,
+        "calls": 4,
+        "resolvedCalls": 3,
+        "branches": 5,
+        "loops": 0
+      }
+    ],
+    "options": {
+      "calleeDepth": 1
+    }
+  },
+  "caveats": [
+    "Projection of the existing canonical graph, not a fresh TypeScript extraction.",
+    "Control nodes are attributed by source range containment because canonical ENCLOSED_BY is not uniform for Branch nodes.",
+    "Resolution statistics count any canonical CALLS edge to an Fn node; absence of such an edge is reported as unresolved."
+  ]
+}

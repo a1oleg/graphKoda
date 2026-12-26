@@ -121,3 +121,68 @@ test('the published Pages spec matches the live contract', () => {
   const live = JSON.parse(JSON.stringify(buildOpenApiDocument()));
   assert.deepEqual(published, live);
 });
+
+test('macOS Swift extraction and isolated Neo4j operations are documented with typed parameters', () => {
+  const audit = buildApiContractAudit();
+  assert.equal(audit.byArea.infrastructure > 0, true);
+  assert.equal(audit.byTag['Infrastructure · macOS Extraction'], 4);
+  assert.equal(audit.byTag['Infrastructure · macOS Neo4j'], 2);
+
+  const document = buildOpenApiDocument();
+  for (const tag of ['Infrastructure · macOS Extraction', 'Infrastructure · macOS Neo4j']) {
+    assert.equal(document.tags.find(item => item.name === tag)?.['x-api-area'], 'infrastructure');
+    assert.equal(audit.areas.find(area => area.id === 'infrastructure').tags.includes(tag), true);
+  }
+
+  const plan = document.paths['/api/macos/extract/plan'].get;
+  assert.match(plan.summary, /macOS Swift extraction/i);
+  assert.match(plan.description, /3,556,586/);
+  assert.match(plan.description, /7,434,611/);
+  assert.equal(plan.requestBody, undefined);
+
+  const status = document.paths['/api/macos/extract/status'].get;
+  assert.match(status.description, /validation\.json/);
+  assert.equal(status.parameters.some(parameter => parameter.name === 'tailLog' && parameter.in === 'query'), true);
+  const tailLines = status.parameters.find(parameter => parameter.name === 'tailLines');
+  assert.equal(tailLines?.schema.type, 'integer');
+
+  const runExtract = document.paths['/api/actions/macos/run-extract'].post;
+  assert.equal(runExtract.requestBody.content['application/json'].schema.$ref, '#/components/schemas/MacosExtractRequest');
+  assert.ok(runExtract.responses[409]);
+  assert.ok(
+    document.components.schemas.MacosExtractRequest.properties.includeTests
+    && document.components.schemas.MacosExtractRequest.properties.includeGenerated
+    && document.components.schemas.MacosExtractRequest.properties.subpaths
+    && document.components.schemas.MacosExtractRequest.properties.limitFiles,
+  );
+  assert.equal(document.components.schemas.MacosExtractRequest.properties.includeTests.default, false);
+  assert.equal(document.components.schemas.MacosExtractRequest.properties.subpaths.items.type, 'string');
+  assert.equal(document.components.schemas.MacosExtractRequest.additionalProperties, false);
+  assert.match(runExtract.description, /isolated macOS data root/);
+  assert.match(runExtract.description, /never touches the Telegram web DuckDB or Neo4j database neo4j/);
+
+  const importOperation = document.paths['/api/actions/macos/import'].post;
+  assert.equal(importOperation.requestBody.content['application/json'].schema.$ref, '#/components/schemas/MacosImportRequest');
+  assert.equal(document.components.schemas.MacosImportRequest.properties.batchSize.default, 100000);
+  assert.equal(document.components.schemas.MacosImportRequest.properties.batchSize.minimum, 1000);
+  assert.equal(document.components.schemas.MacosImportRequest.properties.batchSize.maximum, 500000);
+  assert.ok(importOperation.responses[409]);
+  assert.match(importOperation.description, /telegram-macos/);
+  assert.match(importOperation.description, /neo4j/);
+
+  const neo4jStatus = document.paths['/api/macos/neo4j/status'].get;
+  assert.match(neo4jStatus.description, /3,556,588/);
+  assert.match(neo4jStatus.description, /7,434,611/);
+  assert.equal(neo4jStatus.parameters, undefined);
+
+  const gateway = buildApiRouteCatalog();
+  for (const [method, pathname] of [
+    ['GET', '/api/macos/extract/plan'], ['GET', '/api/macos/extract/status'],
+    ['POST', '/api/actions/macos/run-extract'], ['POST', '/api/actions/macos/stop'],
+    ['GET', '/api/macos/neo4j/status'], ['POST', '/api/actions/macos/import'],
+  ]) {
+    const route = gateway.find(item => item.method === method && item.path === pathname);
+    assert.ok(route, `${method} ${pathname} missing from gateway catalog`);
+    assert.equal(route.area, 'infrastructure');
+  }
+});

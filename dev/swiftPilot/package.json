@@ -1,0 +1,14 @@
+{
+  "name": "graphkoda-swift-thin-pilot",
+  "private": true,
+  "type": "module",
+  "description": "Thin Swift function-flow slice extractor used to evaluate the graphKoda canonical model on Telegram macOS.",
+  "scripts": {
+    "extract:update-peers": "node thinSliceSwift.mjs --repo ../../../telegram-macos --file submodules/telegram-ios/submodules/TelegramCore/Sources/UpdatePeers.swift --fn updatePeers --search-root submodules/telegram-ios/submodules/TelegramCore/Sources --callee-depth 1 --out out/update-peers-thin.json"
+  },
+  "dependencies": {
+    "graphKoda": "file:../..",
+    "tree-sitter": "0.22.4",
+    "tree-sitter-swift": "0.7.1"
+  }
+}

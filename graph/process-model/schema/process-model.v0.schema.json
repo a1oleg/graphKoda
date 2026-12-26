@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://graphkoda.local/schema/process-model.v0.schema.json",
+  "title": "graphKoda ProcessModel v0",
+  "description": "Versioned, language-neutral process description derived from source-backed evidence. Alignment reads logicAtoms ids only.",
+  "$ref": "#/$defs/processModel",
+  "$defs": {
+    "evidenceRef": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Stable id of a raw graph fact, a Loom handler id, or another source-backed evidence record."
+    },
+    "atom": {
+      "type": "object",
+      "required": ["id", "group", "description", "evidenceIds", "evidenceCount"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "description": "Language-neutral semantic atom id; the only input to logic alignment." },
+        "group": { "type": "string", "minLength": 1 },
+        "description": { "type": "string", "minLength": 1 },
+        "evidenceIds": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/evidenceRef" } },
+        "evidenceCount": { "type": "integer", "minimum": 1 },
+        "details": { "type": "object", "additionalProperties": true }
+      },
+      "additionalProperties": false
+    },
+    "state": {
+      "type": "object",
+      "required": ["id", "operations", "fields", "evidenceIds"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "operations": { "type": "array", "items": { "type": "string" } },
+        "fields": { "type": "array", "items": { "type": "string" } },
+        "evidenceIds": { "type": "array", "items": { "$ref": "#/$defs/evidenceRef" } }
+      },
+      "additionalProperties": false
+    },
+    "step": {
+      "type": "object",
+      "required": ["id", "kind", "label"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string", "enum": ["call", "mutate", "guard", "validation", "transform", "effect"] },
+        "label": { "type": "string", "minLength": 1 },
+        "target": { "type": "string" },
+        "callStyle": { "type": "string" },
+        "logicAtom": { "type": "string" },
+        "sequence": { "type": "integer", "minimum": 1 },
+        "evidenceIds": { "type": "array", "items": { "$ref": "#/$defs/evidenceRef" } }
+      },
+      "additionalProperties": true
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["stableId", "unit", "file", "kind"],
+      "properties": {
+        "stableId": { "$ref": "#/$defs/evidenceRef" },
+        "unit": { "type": "string" },
+        "file": { "type": "string" },
+        "kind": { "type": "string" },
+        "syntax": { "type": "string" },
+        "name": { "type": ["string", "null"] },
+        "startLine": { "type": ["integer", "null"] },
+        "line": { "type": "integer" }
+      },
+      "additionalProperties": true
+    },
+    "processModel": {
+      "type": "object",
+      "required": ["schema", "modelVersion", "id", "title", "platform", "role", "summary", "triggers", "states", "steps", "logicAtoms", "extensions", "evidence", "metadata"],
+      "properties": {
+        "schema": { "const": "graphKoda.processModel.v0" },
+        "modelVersion": { "type": "string" },
+        "id": { "type": "string", "minLength": 1 },
+        "processKey": { "type": ["string", "null"], "description": "Semantic process key (for example user.update). It is a grouping label, not an input to logic alignment." },
+        "title": { "type": "string" },
+        "platform": { "type": "string" },
+        "role": { "type": "string", "enum": ["reference", "legacy", "ui-reference"] },
+        "summary": { "type": "string" },
+        "triggers": { "type": "array", "items": { "type": "object", "required": ["kind"], "additionalProperties": true } },
+        "states": { "type": "array", "items": { "$ref": "#/$defs/state" } },
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/step" } },
+        "logicAtoms": { "type": "array", "items": { "$ref": "#/$defs/atom" } },
+        "extensions": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
+        "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } },
+        "metadata": { "type": "object", "additionalProperties": true }
+      },
+      "additionalProperties": false
+    }
+  }
+}

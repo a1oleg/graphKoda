@@ -23,6 +23,14 @@ const STEP_PREFIX = 'process-context/v1:step:';
 const OVERLAP_PREFIX = 'process-context/v1:overlap:';
 const DEPENDS_PREFIX = 'process-context/v1:depends:';
 const MAX_DETAIL_IDS = 40;
+// Profile for the main application process registry. The syntax extractor
+// stays generic (literal-key callback registrations); only this derived layer
+// selects the action bus as the "main processes" profile. Override with
+// PROCESS_REGISTRATION_NAMES for another codebase.
+const PROCESS_REGISTRATION_NAMES = new Set(
+  (process.env.PROCESS_REGISTRATION_NAMES || 'addActionHandler')
+    .split(',').map((name) => name.trim()).filter(Boolean),
+);
 
 function readEnv() {
   return Object.fromEntries(
@@ -77,8 +85,12 @@ const sortedUnique = (items) => [...new Set(items)].sort();
 
 try {
   const started = Date.now();
-  const [countsRow] = await run(`MATCH (n) RETURN count(n) AS nodes`);
-  const [relCountsRow] = await run(`MATCH ()-[r]->() RETURN count(r) AS relationships`);
+  const [countsRow] = await run(`MATCH (n) WHERE NOT n:Derived RETURN count(n) AS nodes`);
+  const [relCountsRow] = await run(`
+    MATCH ()-[r]->()
+    WHERE r.derivedLayer IS NULL
+    RETURN count(r) AS relationships
+  `);
   const graphCounts = {
     nodes: countsRow.nodes,
     relationships: relCountsRow.relationships,
@@ -111,6 +123,7 @@ try {
   const registrationRows = await run(`
     MATCH (reg:Call)-[r:REGISTERS_HANDLER]->(hub:FunctionImplementation)
     RETURN reg.stableId AS registrationStableId,
+           reg.name AS registrationName,
            hub.stableId AS hubId,
            hub.name AS hubName,
            hub.repoRelativePath AS hubPath,
@@ -152,6 +165,7 @@ try {
 
   const registrationsByHub = new Map();
   for (const row of registrationRows) {
+    if (!PROCESS_REGISTRATION_NAMES.has(row.registrationName)) continue;
     let info = registrationsByHub.get(row.hubId);
     if (!info) {
       info = {
@@ -161,11 +175,13 @@ try {
         hubLine: row.hubLine,
         keys: new Set(),
         registrationStableIds: new Set(),
+        registrationNames: new Set(),
       };
       registrationsByHub.set(row.hubId, info);
     }
     if (row.key) info.keys.add(row.key);
     info.registrationStableIds.add(row.registrationStableId);
+    if (row.registrationName) info.registrationNames.add(row.registrationName);
   }
 
   const inboundDispatchByHub = new Map(inboundDispatchRows.map((row) => [row.hubId, row]));
@@ -268,6 +284,7 @@ try {
         hubPath: registration.hubPath,
         hubLine: registration.hubLine,
         registrationStableIds: sortedUnique([...registration.registrationStableIds]),
+        registrationNames: sortedUnique([...registration.registrationNames]),
         derivedLayer: VERSION,
         ruleSetVersion: VERSION,
         buildId,
@@ -391,6 +408,10 @@ try {
     callStableIds: sortedUnique(dependency.callStableIds),
     resolutions: sortedUnique([...dependency.resolutions]),
   }));
+  console.error(
+    `[process-context] traces=${traceRows.length} steps=${stepRows.length}`
+    + ` overlaps=${overlapRows.length} dependencies=${dependencyRows.length}`,
+  );
 
   // --- 3. Materialize into the separate Derived namespace. ----------------
 
@@ -406,6 +427,13 @@ try {
     DETACH DELETE n
   `, { version: VERSION });
 
+  // The extractor's stableId indexes are label-specific. Ensure lookups used
+  // by the derived layer are indexed too; otherwise a MATCH by stableId inside
+  // UNWIND falls back to a full graph scan for every row.
+  await run(`CREATE INDEX process_context_trace_id IF NOT EXISTS FOR (n:ProcessTrace) ON (n.id)`);
+  await run(`CREATE INDEX process_context_jsx_property_stable_id IF NOT EXISTS FOR (n:JsxPropertyValue) ON (n.stableId)`);
+  await run(`CALL db.awaitIndexes(300)`);
+
   for (let offset = 0; offset < traceRows.length; offset += 200) {
     const batch = traceRows.slice(offset, offset + 200);
     await run(`
@@ -414,12 +442,24 @@ try {
       SET p = row.props
     `, { rows: batch });
   }
-  for (let offset = 0; offset < stepRows.length; offset += 500) {
-    const batch = stepRows.slice(offset, offset + 500);
+  const functionStepRows = stepRows.filter((row) => row.props.role !== 'jsx-property');
+  const propertyStepRows = stepRows.filter((row) => row.props.role === 'jsx-property');
+  for (let offset = 0; offset < functionStepRows.length; offset += 500) {
+    const batch = functionStepRows.slice(offset, offset + 500);
     await run(`
       UNWIND $rows AS row
       MATCH (p:Derived:ProcessTrace {id: row.traceId})
-      MATCH (target {stableId: row.targetId})
+      MATCH (target:Fn {stableId: row.targetId})
+      MERGE (p)-[r:HAS_PROCESS_STEP {stepId: row.stepId}]->(target)
+      SET r += row.props
+    `, { rows: batch });
+  }
+  for (let offset = 0; offset < propertyStepRows.length; offset += 500) {
+    const batch = propertyStepRows.slice(offset, offset + 500);
+    await run(`
+      UNWIND $rows AS row
+      MATCH (p:Derived:ProcessTrace {id: row.traceId})
+      MATCH (target:JsxPropertyValue {stableId: row.targetId})
       MERGE (p)-[r:HAS_PROCESS_STEP {stepId: row.stepId}]->(target)
       SET r += row.props
     `, { rows: batch });

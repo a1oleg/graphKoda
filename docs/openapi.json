@@ -23,6 +23,16 @@
       "x-api-area": "infrastructure"
     },
     {
+      "name": "Infrastructure · macOS Extraction",
+      "description": "Plan, start, stop and inspect the full Swift function-flow extractor for Telegram macOS. All writes stay in the isolated macOS data root.",
+      "x-api-area": "infrastructure"
+    },
+    {
+      "name": "Infrastructure · macOS Neo4j",
+      "description": "Inspect the isolated telegram-macos graph database and import the canonical Swift DuckDB/Parquet catalog into it. The web database neo4j is never targeted.",
+      "x-api-area": "infrastructure"
+    },
+    {
       "name": "Infrastructure · Services",
       "description": "Lifecycle actions for local dev, browser, relay, Redis and Neo4j services.",
       "x-api-area": "infrastructure"
@@ -91,6 +101,8 @@
       "tags": [
         "Infrastructure · Status",
         "Infrastructure · Ingestion",
+        "Infrastructure · macOS Extraction",
+        "Infrastructure · macOS Neo4j",
         "Infrastructure · Services"
       ]
     },
@@ -1357,6 +1369,380 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "Operation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/macos/extract/plan": {
+      "get": {
+        "tags": [
+          "Infrastructure · macOS Extraction"
+        ],
+        "x-api-area": "infrastructure",
+        "operationId": "get_api_macos_extract_plan",
+        "summary": "Describe macOS Swift extraction",
+        "description": "Returns the isolated macOS extractor plan: source checkout, data root, DuckDB/Parquet paths, Neo4j database telegram-macos, default scope and limits, persisted full-run summary and validation. The reference full run covers 10,844 production Swift files (173,855,317 bytes) and produced 3,556,586 canonical nodes and 7,434,611 relationships in about 15m21s. Read-only; web graph assets are never involved.",
+        "responses": {
+          "200": {
+            "description": "Successful orchestrator response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route or graph entity not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Operation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/macos/extract/status": {
+      "get": {
+        "tags": [
+          "Infrastructure · macOS Extraction"
+        ],
+        "x-api-area": "infrastructure",
+        "operationId": "get_api_macos_extract_status",
+        "summary": "Inspect macOS Swift extraction status",
+        "description": "Returns the active or last managed macOS extraction/import run, artifact existence and sizes, persisted Swift extraction summary, validation result and optional bounded log tail. Query tailLog includes the last 24 KB; tailLines selects the last 1..200 lines and implies tailLog. The verified full run produced 3,556,586 canonical nodes and 7,434,611 relationships and validation.json reported ok:true. Read-only.",
+        "parameters": [
+          {
+            "name": "tailLog",
+            "in": "query",
+            "required": false,
+            "description": "Include a bounded tail (last 24 KB) of the active/last macOS extraction or import log.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "tailLines",
+            "in": "query",
+            "required": false,
+            "description": "Include the last 1..200 log lines; implies tailLog. Values outside 1..200 are rejected with 400.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful orchestrator response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route or graph entity not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Operation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/actions/macos/run-extract": {
+      "post": {
+        "tags": [
+          "Infrastructure · macOS Extraction"
+        ],
+        "x-api-area": "infrastructure",
+        "operationId": "post_api_actions_macos_run_extract",
+        "summary": "Start macOS Swift extraction",
+        "description": "Starts the full native tree-sitter Swift extractor in a managed background process for C:/GitHub/telegram-macos. Default scope is production Swift across Telegram-Mac, packages (including packages/Loom) and initialized submodules/telegram-ios; Tests and Generated paths are excluded unless includeTests/includeGenerated are true. All outputs go only to the isolated macOS data root (DuckDB, Parquet, summary). Returns 409 while another macOS operation is active; never touches the Telegram web DuckDB or Neo4j database neo4j.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MacosExtractRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful orchestrator response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route or graph entity not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another macOS extraction/import operation is active."
+          },
+          "500": {
+            "description": "Operation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/actions/macos/stop": {
+      "post": {
+        "tags": [
+          "Infrastructure · macOS Extraction"
+        ],
+        "x-api-area": "infrastructure",
+        "operationId": "post_api_actions_macos_stop",
+        "summary": "Stop active macOS extraction or import",
+        "description": "Stops the process tree of the active managed macOS extraction or Neo4j import (taskkill /T on Windows, process group SIGTERM on POSIX) and returns stopped, stoppedPids and the last run. Idempotent no-op when nothing is active. Does not delete partial artifacts or database contents; rerun extraction/import for a clean rebuild.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenericObject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful orchestrator response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route or graph entity not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Operation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/macos/neo4j/status": {
+      "get": {
+        "tags": [
+          "Infrastructure · macOS Neo4j"
+        ],
+        "x-api-area": "infrastructure",
+        "operationId": "get_api_macos_neo4j_status",
+        "summary": "Inspect isolated macOS Neo4j graph",
+        "description": "Reads the isolated database telegram-macos through the orchestrator Neo4j driver: online state, total node/relationship counts, ExtractionProvenance and the latest GraphImportRun. Expected verified full baseline: 3,556,588 total nodes (3,556,586 canonical plus 2 metadata nodes) and 7,434,611 relationships; measured import 1521.9 s. The web database neo4j is neither queried nor modified.",
+        "responses": {
+          "200": {
+            "description": "Successful orchestrator response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route or graph entity not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Operation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/actions/macos/import": {
+      "post": {
+        "tags": [
+          "Infrastructure · macOS Neo4j"
+        ],
+        "x-api-area": "infrastructure",
+        "operationId": "post_api_actions_macos_import",
+        "summary": "Import macOS catalog into isolated Neo4j",
+        "description": "Starts the managed importer for the existing canonical macOS DuckDB/Parquet catalog through dev/neo4j/macosGraph.mjs. The target is only database telegram-macos; the wrapper rejects neo4j and system. batchSize controls rows per Neo4j transaction (default 100000, allowed 1000..500000). Returns 404 when the catalog is missing and 409 when another macOS operation is active. Replaces only telegram-macos; the measured full import took 1521.9 s and left the web database neo4j unchanged.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MacosImportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful orchestrator response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericSuccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Route or graph entity not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another macOS extraction/import operation is active."
           },
           "500": {
             "description": "Operation failed.",
@@ -7106,6 +7492,49 @@
           "confirmedProvenanceId": {
             "type": "string",
             "description": "Provenance id from GET /api/extract/stage/status; may be omitted when the staged extraction sidecar exists."
+          }
+        }
+      },
+      "MacosExtractRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "includeTests": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include Swift files under Tests/tests and *Tests.swift. Default false matches the production scope of the web graph."
+          },
+          "includeGenerated": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include Generated/generated Swift files. Default false."
+          },
+          "subpaths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Optional repo-relative path prefixes (for example packages/Loom or a single .swift file). Backslashes are normalized; absolute paths and parent traversal are rejected."
+          },
+          "limitFiles": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000,
+            "description": "Optional debug cap on selected Swift files. Omit for the full production extraction."
+          }
+        }
+      },
+      "MacosImportRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "batchSize": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 500000,
+            "default": 100000,
+            "description": "Rows per Neo4j transaction for the isolated telegram-macos import."
           }
         }
       },

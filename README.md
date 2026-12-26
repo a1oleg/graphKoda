@@ -161,6 +161,70 @@ Invoke-RestMethod http://127.0.0.1:8791/api/actions/import-functions `
 
 Daemon сохраняет TypeScript `Program` и semantic context между запросами.
 
+## Telegram macOS (Swift)
+
+Полный Swift-экстрактор для `C:\GitHub\telegram-macos` живёт в
+[`graph/static-extract/swift/`](graph/static-extract/swift/README.md). Он
+разбирает production Swift по всему checkout (включая инициализированные
+`packages/Loom` и `submodules/telegram-ios`), пишет отдельный канонический
+DuckDB/Parquet-каталог и загружает его в изолированную Neo4j-базу
+`telegram-macos`; web-данные (`C:/GitHub/graphKoda-data` и Neo4j `neo4j`) не
+затрагиваются.
+
+```powershell
+npm run graph:extract:swift:macos
+npm run graph:neo4j:macos:import
+npm run graph:neo4j:macos:status
+```
+
+Каталог по умолчанию: `C:\GitHub\graphKoda-data\telegram-macos`. Модель, флаги,
+ограничения и метрики полного прогона — в README экстрактора.
+
+### HTTP API оркестратора
+
+В OpenAPI/Swagger добавлены два раздела (`Infrastructure · macOS Extraction`
+и `Infrastructure · macOS Neo4j`) и шесть управляемых операций:
+
+| Метод и путь | Назначение |
+|---|---|
+| `GET /api/macos/extract/plan` | Конфигурация, дефолты scope, лимиты и последний summary |
+| `GET /api/macos/extract/status` | Статус active/last запуска, артефакты, summary, validation; `tailLog`, `tailLines` 1..200 |
+| `POST /api/actions/macos/run-extract` | Запуск полного Swift-экстрактора; body: `includeTests`, `includeGenerated`, `subpaths`, `limitFiles` |
+| `POST /api/actions/macos/stop` | Остановка активного процесса macOS-экстракции/импорта |
+| `GET /api/macos/neo4j/status` | Онлайн-статус, counts, provenance и последний импорт изолированной БД `telegram-macos` |
+| `POST /api/actions/macos/import` | Импорт готового каталога в `telegram-macos`; body: `batchSize` 1000..500000 |
+
+Запуск `POST /api/actions/macos/run-extract` и `/import` возвращает `409`, если
+уже выполняется другая macOS-операция; отсутствие каталога для импорта — `404`.
+Схемы тел запросов — `MacosExtractRequest` и `MacosImportRequest` в
+`/api/openapi.json`. Подробности — в
+[`graph/static-extract/swift/README.md`](graph/static-extract/swift/README.md#оркестратор-api).
+
+## ProcessModel v0: процессы из логики
+
+Языконезависимый слой над evidence-графами: `states`, `steps`, `logicAtoms`,
+сопоставление только по семантическим атомам (без имён функций, AST-меток и
+LLM). Первый пилот `user.update`:
+
+- macOS/Swift reference ↔ web/TS legacy;
+- 4/4 общих core-атома: `guard.min_preserves_full`,
+  `transform.merge_user_snapshot`, `conditional.contact_update`,
+  `effect.persist_user_record`;
+- reference-only: story subscriptions + presence; legacy-only: identity
+  validation + omit undefined;
+- all-atoms Jaccard 0.5, required-core coverage 100% / 100%.
+
+Loom уже разбирается как UI-процессы: 922 production-документа, 3066
+`on`-хендлеров, 8335 вызовов. Явные `implementAction`/`implementAsync`
+регистрации связали 3 639 вызовов (93.3% dotted library calls) с Swift-хостом;
+связи есть у 2 100 процессов. Модель, схема, ограничения и артефакты —
+в [`graph/process-model/README.md`](graph/process-model/README.md).
+
+```powershell
+.\.venv\Scripts\python.exe graph\process-model\build_process_model.py
+.\.venv\Scripts\python.exe -m unittest discover -s graph\process-model -p 'test_*.py' -v
+```
+
 ## CodeQL
 
 Первый запуск создаёт JavaScript/TypeScript database в
