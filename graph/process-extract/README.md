@@ -171,3 +171,42 @@ Call-события являются наблюдаемыми terminal-effect ac
 3 loops, 12 calls), TS root — короткий редьюсер (11 flow edges, 2 branches,
 3 calls). Тестовый путь TS уже подтверждён: explicit sequence `[false,true]`
 приводит к `updateContactList → replaceUsers → return`.
+
+## Effect refinement (`refinement.py`)
+
+Чтобы сравнивать не только сырой CFG, добавлен версионируемый
+[`refinements/update-v1.json`](refinements/update-v1.json): concrete target names
+отображаются в semantic effect classes:
+
+- `merge_user_snapshot`: Swift `merge`/`mergeChannel`/`mergeCommunity` ↔ TS `getUpdatedUser`;
+- `conditional_contact_update`: Swift `_internal_updatePeerIsContact` /
+  `_internal_updateChannelMembership` ↔ TS `updateContactList`;
+- `persist_user_record`: Swift `updatePeersInternal`/chat-list/cache updates ↔ TS `replaceUsers`;
+- Swift-only hypotheses: `reconcile_story_subscriptions`, `update_presence`.
+
+`refinement.py`:
+
+- recursively раскрывает project call graph (`updatePeers → updatePeersCustom`
+  и т.п.) до глубины 3 для effect closure;
+- запускает branch-policy тесты через `interpreter.py`;
+- рекурсивно подставляет effects для расширяемых callee'ов (до глубины 1);
+- считает shared/left-only/right-only effects, Jaccard, effect-trace similarity.
+
+Первый прогон `updatePeers` ↔ `updateUser`:
+
+```text
+shared effects: conditional_contact_update, merge_user_snapshot, persist_user_record
+Swift-only:     reconcile_story_subscriptions, update_presence
+TS-only:        []
+closure Jaccard: 0.6
+```
+
+На тесте `allow_all_once` effect set Jaccard тоже 0.6: TS даёт ровно три
+общих core effect, Swift добавляет story reconcile и presence — это совпадает
+с ручной гипотезой старого пилота, но теперь происходит из graph call-target
+mapping и исполнения, с явной пометкой, что mapping — hypothesis.
+
+Mapping — не компиляторное доказательство: это явный слой refinement-гипотез;
+другие тест-кейсы дают меньшую близость (mean effect-set Jaccard 0.358),
+потому что branch policies между разными реализациями не калиброваны как
+бизнес-входы. Повторяющиеся effect-события сохраняются в trace.

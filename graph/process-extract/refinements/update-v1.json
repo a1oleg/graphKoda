@@ -1,0 +1,50 @@
+{
+  "schema": "graphKoda.effectRefinement.v1",
+  "id": "update-v1",
+  "description": "Effect refinement for the user/peer update comparison; semantic classes are explicit hypotheses over graph call targets, not compiler proofs.",
+  "effects": {
+    "merge_user_snapshot": "merge partial user/peer snapshot with existing record",
+    "conditional_contact_update": "conditional contact/related-state update",
+    "reconcile_story_subscriptions": "reconcile story subscription/max-id state",
+    "persist_user_record": "persist/replace updated user/peer record or inclusion state",
+    "update_presence": "update peer presence"
+  },
+  "languages": {
+    "swift": {
+      "atomic": {
+        "merge": "merge_user_snapshot",
+        "mergeChannel": "merge_user_snapshot",
+        "mergeCommunity": "merge_user_snapshot",
+        "replaceAllStorySubscriptions": "reconcile_story_subscriptions",
+        "setStoryItemsInexactMaxId": "reconcile_story_subscriptions",
+        "clearStoryItemsInexactMaxId": "reconcile_story_subscriptions",
+        "updatePeersInternal": "persist_user_record",
+        "updatePeerChatListInclusion": "persist_user_record",
+        "updatePeerChatInclusionWithMinTimestamp": "persist_user_record",
+        "updatePeerCachedData": "persist_user_record",
+        "_internal_updatePeerIsContact": "conditional_contact_update",
+        "_internal_updateChannelMembership": "conditional_contact_update",
+        "updatePeerPresences": "update_presence"
+      },
+      "ignored": [
+        "getAllStorySubscriptions",
+        "append",
+        "removeAll",
+        "assertionFailure",
+        "CFAbsoluteTimeGetCurrent",
+        "channelApplyingLocalInNews",
+        "shouldKeepUserStoriesInFeed",
+        "isPeerContact",
+        "setNeedsIncomingReadStateSynchronization"
+      ]
+    },
+    "typescript": {
+      "atomic": {
+        "getUpdatedUser": "merge_user_snapshot",
+        "updateContactList": "conditional_contact_update",
+        "replaceUsers": "persist_user_record"
+      },
+      "ignored": []
+    }
+  }
+}

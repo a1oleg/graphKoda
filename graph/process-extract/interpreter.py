@@ -60,6 +60,7 @@ def execute(process: dict[str, Any], test_case: dict[str, Any]) -> dict[str, Any
     stack: list[str] = []
     current = process["root"]["id"]
     visited: Counter[str] = Counter()
+    node_sequence: list[str] = []
     abstract_trace: list[str] = []
     detailed_trace: list[str] = []
     decisions: list[dict[str, Any]] = []
@@ -100,6 +101,7 @@ def execute(process: dict[str, Any], test_case: dict[str, Any]) -> dict[str, Any
             status = "missing-node"
             break
         visited[current] += 1
+        node_sequence.append(current)
         steps += 1
         abstract_token, detailed_token = token_for(node)
         if abstract_token:
@@ -185,6 +187,7 @@ def execute(process: dict[str, Any], test_case: dict[str, Any]) -> dict[str, Any
         "status": status,
         "steps": steps,
         "visitedNodeCount": len(visited),
+        "nodeSequence": node_sequence,
         "coverage": round(len(visited) / max(1, len(process["nodes"])), 6),
         "abstractTrace": abstract_trace,
         "detailedTrace": detailed_trace,

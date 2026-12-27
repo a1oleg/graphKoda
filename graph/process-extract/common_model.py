@@ -285,9 +285,11 @@ def extract_ts_process(catalog: Path, function_id: str | None = None, name: str 
                            "startLine": root_props.get("startLine"), "endLine": root_props.get("endLine")},
             },
         }
+        node_props_by_raw: dict[str, dict[str, Any]] = {}
         for raw_id in sorted(reachable):
             _, labels, props_json = nodes_by_raw[raw_id]
             props = _json(props_json)
+            node_props_by_raw[raw_id] = props
             kind, role = _ts_activity_kind(labels, props, outgoing.get(raw_id, set()))
             common_id = _node_id("typescript", raw_id)
             nodes[common_id] = {
@@ -315,6 +317,7 @@ def extract_ts_process(catalog: Path, function_id: str | None = None, name: str 
             if "Call" in labels or props.get("syntaxKind") == "CallExpression":
                 expression_call_ids.add(raw_id)
                 kind, role = "action", "call"
+                node_props_by_raw[raw_id] = props
                 nodes[_node_id("typescript", raw_id)] = {
                     "id": _node_id("typescript", raw_id),
                     "kind": kind, "role": role,
@@ -327,6 +330,33 @@ def extract_ts_process(catalog: Path, function_id: str | None = None, name: str 
                     },
                     "syntaxKind": props.get("syntaxKind"),
                 }
+        expression_parents: dict[str, str] = {}
+        expression_edges = []
+        for raw_id in sorted(expression_call_ids):
+            props = node_props_by_raw.get(raw_id, {})
+            line = props.get("startLine")
+            if line is None:
+                continue
+            same_line = [
+                candidate for candidate in reachable
+                if node_props_by_raw.get(candidate, {}).get("startLine") == line
+            ]
+            if not same_line:
+                continue
+            column = props.get("startColumn") or 0
+            parent_raw = min(
+                same_line,
+                key=lambda candidate: (
+                    abs((node_props_by_raw.get(candidate, {}).get("startColumn") or 0) - column),
+                    candidate,
+                ),
+            )
+            expression_parents[raw_id] = parent_raw
+            expression_edges.append({
+                "from": _node_id("typescript", parent_raw),
+                "to": _node_id("typescript", raw_id),
+                "kind": "expression",
+            })
         flow = []
         for from_id, to_id, rel_type, _ in cfg_rows:
             if from_id not in reachable or to_id not in reachable:
@@ -370,6 +400,8 @@ def extract_ts_process(catalog: Path, function_id: str | None = None, name: str 
                     continue
                 calls.append({
                     "activityId": _node_id("typescript", from_id),
+                    **({"parentActivityId": _node_id("typescript", expression_parents[from_id]),
+                        "nested": True} if from_id in expression_parents else {}),
                     "targetId": _node_id("typescript", to_id),
                     "targetName": target.get("name") or target.get("label"),
                     "targetKind": "fn" if "Fn" in target_labels else "node",
@@ -380,7 +412,6 @@ def extract_ts_process(catalog: Path, function_id: str | None = None, name: str 
                     "resolution": rel_props.get("resolution"),
                     "returnType": rel_props.get("returnType") or rel_props.get("return_type"),
                     "via": rel_props.get("via"),
-                    "nested": False,
                 })
             write_rows = con.execute(
                 """SELECT r.from_id, r.to_id, r.rel_type, e.labels, e.props_json
@@ -430,7 +461,7 @@ def extract_ts_process(catalog: Path, function_id: str | None = None, name: str 
             "flow": sorted(flow, key=lambda edge: (edge["from"], edge["kind"], edge["to"])),
             "calls": sorted(calls, key=lambda call: (call["activityId"], call["relation"] or "", call["targetId"])),
             "stateAccess": sorted(state_access, key=lambda item: (item["activityId"], item["targetId"], item["access"])),
-            "expressionEdges": [],
+            "expressionEdges": sorted(expression_edges, key=lambda edge: (edge["from"], edge["to"])),
             "parameters": [],
             "diagnostics": diagnostics,
             "graphProvenanceId": None,

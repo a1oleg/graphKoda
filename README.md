@@ -249,6 +249,12 @@ Swift-экстрактор теперь строит **структурный CF
 histogram similarity ≈0.354, общих имён call targets нет; TS-ветка `[false,true]`
 реально проходит `updateContactList → replaceUsers → return`.
 
+`refinement.py` + `refinements/update-v1.json` добавляют versioned effect mapping:
+после раскрытия Swift call graph (`updatePeers → updatePeersCustom`) общий effect
+closure содержит `conditional_contact_update`, `merge_user_snapshot`,
+`persist_user_record`; Swift-only — `reconcile_story_subscriptions` и
+`update_presence`; Jaccard 0.6. Mapping остаётся явной гипотезой, не proof.
+
 ## Extractor 1.5: композитные паттерны и алгоритмы в Neo4j
 
 Детерминированный Cypher-слой поверх уже размеченных примитивов графа.
