@@ -212,43 +212,31 @@ Swift-экстрактор теперь строит **структурный CF
 `/api/openapi.json`. Подробности — в
 [`graph/static-extract/swift/README.md`](graph/static-extract/swift/README.md#оркестратор-api).
 
-## ProcessModel v0/v1: процессы из логики
+## Swift process extraction из нового графа
 
-Языконезависимый слой над evidence-графами: `states`, `steps`, `logicAtoms`,
-сопоставление только по семантическим атомам (без имён функций, AST-меток и
-LLM). v0 — множество семантических атомов; v1 — дерево процессов, flow с
-ветвями, контракты и port coverage. Первый пилот `user.update`:
+Старые пилотные `ProcessModel v0/v1` (`user.update` + Loom) удалены из рабочей
+копии; история сохранена в Git. Вместо ручных semantic-atoms новый слой читает
+**только канонический граф** (`function-flow.duckdb` / Parquet) и строит
+детерминированную CFG-проекцию процесса для выбранной Swift-функции:
 
-- macOS/Swift reference ↔ web/TS legacy;
-- 4/4 общих core-атома: `guard.min_preserves_full`,
-  `transform.merge_user_snapshot`, `conditional.contact_update`,
-  `effect.persist_user_record`;
-- reference-only: story subscriptions + presence; legacy-only: identity
-  validation, omit undefined и deep-equal username skip;
-- v0: all-atoms Jaccard 0.4444, required-core coverage 100% / 100%.
+- события `call`, `branch`, `loop`, `assignment`, `return`, `throw`, `closure`;
+- CFG-рёбра `NEXT`/`TRUE`/`FALSE`/`OPTION_CASE`/`OPTION_DEFAULT`/`CATCH`/`DEFER_EXECUTES`;
+- inline callback bodies по `CALLBACK_ARGUMENT`/`INVOKES_CLOSURE`;
+- Call targets из `CALLS`, `SEMANTIC_CALL_TARGET`, `DYNAMIC_CALL_TARGET` и
+  `INVOKES_CLOSURE`/`INVOKES_CALLBACK_*`;
+- Assignment `WRITES_TO`, параметры корня и provenance.
 
-v1 для `user.update`:
-
-- macOS reference: 12 узлов (8 step/decision), 13 flow-рёбер (7 `BRANCH`),
-  5 state slots;
-- legacy TS: 14 узлов (9 step/decision), 14 flow-рёбер (8 `BRANCH`), 3 state slots;
-- реальные ветви: min/full merge, contact gate, story visibility, legacy early
-  exits, identity validation, cleanup undefined, contact-list path;
-- `portContract.v1.json`: required-core node coverage 4/4; явные parity gaps —
-  `story_visibility_changed`, `apply_story_visibility`, `update_presence`;
-- сравнение пока `node-and-contract-coverage`, не полная path/bisimulation
-  эквивалентность.
-
-Loom уже разбирается как UI-процессы: 922 production-документа, 3066
-`on`-хендлеров, 8335 вызовов. Явные `implementAction`/`implementAsync`
-регистрации связали 3 639 вызовов (93.3% dotted library calls) с Swift-хостом;
-связи есть у 2 100 процессов. Модель, схема, ограничения и артефакты —
-в [`graph/process-model/README.md`](graph/process-model/README.md).
+Подробности и формат JSON — в [`graph/process-extract/README.md`](graph/process-extract/README.md).
 
 ```powershell
-.\.venv\Scripts\python.exe graph\process-model\build_process_model.py
-.\.venv\Scripts\python.exe -m unittest discover -s graph\process-model -p 'test_*.py' -v
+.\.venv\Scripts\python.exe graph\process-extract\extract.py --list updatePeers
+.\.venv\Scripts\python.exe graph\process-extract\extract.py --name updatePeersCustom
+.\.venv\Scripts\python.exe -m unittest discover -s graph\process-extract -p 'test_*.py' -v
 ```
+
+Пример `updatePeersCustom`: 69 events, 121 edges, 30 calls (22 с targets),
+28 branches и 3 inline closure body; запись `updated`/`wasMember`/`wasHidden`
+присутствует как `WRITES_TO`.
 
 ## Extractor 1.5: композитные паттерны и алгоритмы в Neo4j
 
@@ -305,7 +293,7 @@ Loom уже разбирается как UI-процессы: 922 production-д
 `POST run` принимает `{"target":"all"|"web-ts"|"macos-swift"}` и запускает
 шаблоны библиотеки v4 напрямую по существующему графу. `/status` и
 `/instances` читают Neo4j. Это слой композитной разметки паттернов/алгоритмов,
-а не готовая ProcessModel v1.
+а не замена Swift process extraction.
 
 ## CodeQL
 
@@ -345,10 +333,12 @@ Orchestrator управляет импортом, рендерингом, анн
 - **Нарисовать userUpdate — macOS** — эталонная Swift-логика Telegram macOS;
 - **Нарисовать userUpdate — TS** — legacy-логика Telegram Web/TS.
 
-Обе кнопки строят редактируемые `.drawio` файлы из `ProcessModel v0`
-(`userUpdate`, 4 общих core-атома) в `gkExplorer/diagrams/`. Старые кнопки
-Graph Explorer (Fisher-Yates, список функций, runtime analysis, stub app,
-helpers segment, refresh) удалены из боковой панели.
+Исторически обе кнопки строили редактируемые `.drawio` файлы из удалённого
+`ProcessModel v0` (`userUpdate`, 4 общих core-атома). После удаления старого
+пилотного слоя их нужно перевести на новый `graph/process-extract`; текущая
+кнопка без нового адаптера опирается на отсутствующие артефакты. Остальные
+старые кнопки Graph Explorer (Fisher-Yates, список функций, runtime analysis,
+stub app, helpers segment, refresh) удалены из боковой панели.
 
 ```powershell
 # из корня graphKoda
