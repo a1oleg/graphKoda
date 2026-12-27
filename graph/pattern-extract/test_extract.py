@@ -199,12 +199,15 @@ class PatternGraphTest(unittest.TestCase):
     def test_swift_value_capture_and_callback_layers_are_present(self):
         database = "telegram-macos"
         expected = {
-            "READS_FROM": 1202305, "CAPTURES_VALUE": 123985,
-            "READS_PROPERTY": 448507,
-            "INVOKES_CALLBACK_PROPERTY": 10065,
+            "READS_FROM": 1201048, "CAPTURES_VALUE": 123920,
+            "READS_PROPERTY": 447770,
+            "INVOKES_CALLBACK_PROPERTY": 10068,
             "ARGUMENT_BINDS_TO": 506999, "CALLBACK_ARGUMENT": 133758,
             "CALLBACK_PARAMETER": 9927,
-            "INVOKES_CALLBACK_PARAMETER": 9837, "INVOKES_CLOSURE": 4772,
+            "INVOKES_CALLBACK_PARAMETER": 9844, "INVOKES_CLOSURE": 4925,
+            "ALIASES_CALLBACK": 3948, "CALLBACK_STORED_IN_PROPERTY": 9714,
+            "CALLBACK_STORED_IN_CONTAINER": 191, "INVOKES_CALLBACK_IN_CONTAINER": 113,
+            "ALIASES_CONTAINER": 77,
         }
         for rel_type, count in expected.items():
             actual = self.rows(database, f"MATCH ()-[r:`{rel_type}`]->() RETURN count(r) AS n")[0]["n"]
@@ -215,6 +218,79 @@ class PatternGraphTest(unittest.TestCase):
         self.assertGreater(self.rows(database, "MATCH (:Call)-[:CALLBACK_PARAMETER]->(:Parameter) RETURN count(*) AS n")[0]["n"], 0)
         self.assertGreater(self.rows(database, "MATCH (:Call)-[:INVOKES_CLOSURE]->(:CallbackFn) RETURN count(*) AS n")[0]["n"], 0)
         self.assertGreater(self.rows(database, "MATCH (:Call)-[:INVOKES_CALLBACK_PARAMETER]->(:Parameter) RETURN count(*) AS n")[0]["n"], 0)
+        self.assertGreater(self.rows(database, "MATCH (:LocalBinding)-[:ALIASES_CALLBACK]->(:CallbackFn) RETURN count(*) AS n")[0]["n"], 0)
+        self.assertGreater(self.rows(database, "MATCH ()-[:CALLBACK_STORED_IN_PROPERTY]->(:PropertyDeclaration) RETURN count(*) AS n")[0]["n"], 0)
+        self.assertGreater(self.rows(database, "MATCH ()-[:CALLBACK_STORED_IN_CONTAINER]->() RETURN count(*) AS n")[0]["n"], 0)
+        self.assertGreater(self.rows(database, "MATCH (:Call)-[:INVOKES_CALLBACK_IN_CONTAINER]->() RETURN count(*) AS n")[0]["n"], 0)
+        self.assertGreater(self.rows(database, "MATCH ()-[:ALIASES_CONTAINER]->() RETURN count(*) AS n")[0]["n"], 0)
+
+    def test_swift_generic_signatures_overloads_and_dynamic_targets_are_present(self):
+        database = "telegram-macos"
+        counts = {
+            "HAS_GENERIC_SIGNATURE": 1771, "SIGNATURE_PARAMETER": 4022,
+            "SPECIALIZES_SIGNATURE": 6435, "GENERIC_ARGUMENT_BINDS_PARAMETER": 6529,
+            "DYNAMIC_CALL_TARGET": 22807, "HAS_OVERLOAD_MEMBER": 19090,
+            "OVERLOAD_CANDIDATE": 7573,
+        }
+        for rel_type, count in counts.items():
+            actual = self.rows(database, f"MATCH ()-[r:`{rel_type}`]->() RETURN count(r) AS n")[0]["n"]
+            self.assertEqual(actual, count, rel_type)
+        self.assertEqual(
+            self.rows(database, "MATCH (n:SwiftGenericSignature) RETURN count(n) AS n")[0]["n"], 1771)
+        self.assertEqual(
+            self.rows(database, "MATCH (n:SwiftOverloadGroup) RETURN count(n) AS n")[0]["n"], 7757)
+        self.assertEqual(self.rows(database, """
+          MATCH (:SwiftGenericTypeUse)-[r:SPECIALIZES_SIGNATURE]->(:SwiftGenericSignature)
+          RETURN count(*) AS n
+        """)[0]["n"], 6435)
+        self.assertEqual(self.rows(database, """
+          MATCH (:Call)-[r:DYNAMIC_CALL_TARGET]->()
+          WHERE r.via = 'callback-property'
+          RETURN count(*) AS n
+        """)[0]["n"], 7984)
+        self.assertGreater(self.rows(database, """
+          MATCH (:Call)-[:OVERLOAD_CANDIDATE]->(:Fn)
+          RETURN count(*) AS n
+        """)[0]["n"], 0)
+
+    def test_swift_compiler_typechecked_semantic_overlay_is_present(self):
+        database = "telegram-macos"
+        checks = self.rows(database, """
+          MATCH (c:SwiftSemanticCheck)
+          RETURN c.moduleName AS module, c.status AS status, c.compiler AS compiler,
+                 c.semanticCallTargets AS calls ORDER BY module
+        """)
+        self.assertEqual(
+            [row["module"] for row in checks],
+            ["Candidate", "ChatHistoryChanges", "LoomAudioPayload", "LoomWireBytes", "MTProtoRustEngineMapping", "XMLCoder"],
+        )
+        self.assertEqual([row["status"] for row in checks], ["typechecked"] * 6)
+        self.assertEqual(
+            [row["compiler"] for row in checks],
+            [
+                "Swift 5.10 (swift:5.10 Linux container)",
+                "Swift 5.10 (swift:5.10 Linux container)",
+                "Swift 6.2 (swift:6.2 Linux container)",
+                "Swift 6.2 (swift:6.2 Linux container)",
+                "Swift 5.10 (swift:5.10 Linux container)",
+                "Swift 5.10 (swift:5.10 Linux container)",
+            ],
+        )
+        self.assertEqual([row["calls"] for row in checks], [0, 22, 17, 0, 9, 1])
+        self.assertEqual(self.rows(database, "MATCH ()-[r:SEMANTIC_CHECK_OF_MODULE]->() RETURN count(r) AS n")[0]["n"], 8)
+        self.assertEqual(self.rows(database, "MATCH ()-[r:SEMANTIC_CALL_TARGET]->() RETURN count(r) AS n")[0]["n"], 49)
+        self.assertEqual(self.rows(database, """
+          MATCH (:Call)-[r:SEMANTIC_CALL_TARGET]->(:Fn)
+          WHERE r.genericSubstitution IS NOT NULL
+          RETURN count(*) AS n
+        """)[0]["n"], 23)
+        self.assertEqual(self.rows(database, "MATCH (n:SwiftSemanticMemberUse) RETURN count(n) AS n")[0]["n"], 357)
+        self.assertEqual(self.rows(database, "MATCH ()-[r:SEMANTIC_MEMBER_TARGET]->() RETURN count(r) AS n")[0]["n"], 357)
+        self.assertEqual(self.rows(database, "MATCH ()-[r:SEMANTIC_MEMBER_USE_IN_FN]->() RETURN count(r) AS n")[0]["n"], 357)
+        self.assertEqual(self.rows(database, """
+          MATCH (:SwiftSemanticMemberUse)-[:SEMANTIC_MEMBER_TARGET]->(:PropertyDeclaration)
+          RETURN count(*) AS n
+        """)[0]["n"], 357)
         self.assertGreater(self.rows(database, "MATCH ()-[:READS_PROPERTY]->(:PropertyDeclaration) RETURN count(*) AS n")[0]["n"], 0)
         self.assertGreater(self.rows(database, """
           MATCH (:Call)-[:INVOKES_CALLBACK_PROPERTY]->(:PropertyDeclaration)
@@ -254,6 +330,59 @@ class PatternGraphTest(unittest.TestCase):
         """)[0]["n"], 1)
         self.assertGreater(self.rows(database, """
           MATCH (:ImportDeclaration)-[:IN_MODULE]->(:SwiftModule)
+          RETURN count(*) AS n
+        """)[0]["n"], 0)
+
+    def test_swift_generic_parameter_declarations_are_present(self):
+        database = "telegram-macos"
+        self.assertEqual(
+            self.rows(database, "MATCH (p:SwiftGenericParameter) RETURN count(p) AS n")[0]["n"],
+            4022,
+        )
+        self.assertEqual(
+            self.rows(database, "MATCH ()-[r:HAS_GENERIC_PARAMETER]->() RETURN count(r) AS n")[0]["n"],
+            4022,
+        )
+        owners = self.rows(database, """
+          MATCH (o)-[:HAS_GENERIC_PARAMETER]->(:SwiftGenericParameter)
+          RETURN count(DISTINCT o) AS n
+        """)[0]["n"]
+        self.assertEqual(owners, 1771)
+        self.assertGreater(self.rows(database, """
+          MATCH (o:Fn)-[:HAS_GENERIC_PARAMETER]->(:SwiftGenericParameter)
+          RETURN count(*) AS n
+        """)[0]["n"], 0)
+        self.assertGreater(self.rows(database, """
+          MATCH (o:TypeDeclaration)-[:HAS_GENERIC_PARAMETER]->(:SwiftGenericParameter)
+          RETURN count(*) AS n
+        """)[0]["n"], 0)
+
+    def test_swift_generic_constraints_and_type_uses_are_present(self):
+        database = "telegram-macos"
+        nodes = self.rows(database, """
+          MATCH (u:SwiftGenericTypeUse) RETURN count(u) AS uses
+        """)[0]["uses"]
+        constraints = self.rows(database, """
+          MATCH (c:SwiftGenericConstraint) RETURN count(c) AS constraints
+        """)[0]["constraints"]
+        self.assertEqual((nodes, constraints), (39608, 1581))
+        expected = {
+            "HAS_TYPE_USE": 39601, "USES_TYPE": 7753, "TYPE_ARGUMENT": 10929,
+            "HAS_GENERIC_CONSTRAINT": 1577, "CONSTRAINS_TO_TYPE": 377,
+        }
+        for rel_type, count in expected.items():
+            actual = self.rows(database, f"MATCH ()-[r:`{rel_type}`]->() RETURN count(r) AS n")[0]["n"]
+            self.assertEqual(actual, count, rel_type)
+        self.assertEqual(self.rows(database, """
+          MATCH (o)-[:HAS_TYPE_USE]->(u:SwiftGenericTypeUse)
+          RETURN count(DISTINCT o) AS n
+        """)[0]["n"], 19077)
+        self.assertGreater(self.rows(database, """
+          MATCH (:SwiftGenericTypeUse)-[r:TYPE_ARGUMENT]->(:TypeDeclaration)
+          RETURN count(*) AS n
+        """)[0]["n"], 0)
+        self.assertGreater(self.rows(database, """
+          MATCH (:SwiftGenericParameter)-[:HAS_GENERIC_CONSTRAINT]->(:SwiftGenericConstraint)
           RETURN count(*) AS n
         """)[0]["n"], 0)
 

@@ -473,6 +473,195 @@ test('links invocation of a callback-typed stored property', async () => {
     edge.type === 'INVOKES_CALLBACK_PROPERTY' && edge.fromId === call.stableId && edge.toId === property.stableId)));
 });
 
+test('propagates callback aliases through locals and assignments', async () => {
+  const { entities, relationships } = await extract({
+    'CallbackAlias.swift': [
+      'func run() {',
+      '    let original = { work() }',
+      '    let alias = original',
+      '    var mutable: (() -> Void)?',
+      '    mutable = original',
+      '    alias()',
+      '    mutable?()',
+      '}',
+      '',
+    ].join('\n'),
+  });
+  const closure = entities.find(entity => entity.props.swiftKind === 'Closure');
+  const alias = entities.find(entity => entity.props.swiftKind === 'LocalBinding' && entity.props.name === 'alias');
+  const mutable = entities.find(entity => entity.props.swiftKind === 'LocalBinding' && entity.props.name === 'mutable');
+  const calls = ['alias', 'mutable'].map(name => entities.find(entity =>
+    entity.props.swiftKind === 'Call' && entity.props.name.startsWith(name)));
+  assert.ok(closure && alias && mutable && calls.every(Boolean));
+  for (const binding of [alias, mutable]) {
+    assert.ok(relationships.some(edge =>
+      edge.type === 'ALIASES_CALLBACK' && edge.fromId === binding.stableId && edge.toId === closure.stableId));
+  }
+  for (const call of calls) {
+    assert.ok(relationships.some(edge =>
+      edge.type === 'INVOKES_CLOSURE' && edge.fromId === call.stableId && edge.toId === closure.stableId));
+  }
+});
+
+test('tracks callback values stored into callback-typed properties', async () => {
+  const { entities, relationships } = await extract({
+    'CallbackStore.swift': [
+      'class View {',
+      '    var onTap: (() -> Void)?',
+      '    func install(_ handler: @escaping () -> Void) {',
+      '        self.onTap = handler',
+      '    }',
+      '    func setup() {',
+      '        self.onTap = { work() }',
+      '        self.onTap?()',
+      '    }',
+      '}',
+      '',
+    ].join('\n'),
+  });
+  const property = entities.find(entity => entity.props.swiftKind === 'Property' && entity.props.name === 'onTap');
+  const handler = entities.find(entity => entity.props.swiftKind === 'Parameter' && entity.props.name === 'handler');
+  const closure = entities.find(entity => entity.props.swiftKind === 'Closure');
+  assert.ok(property && handler && closure);
+  assert.ok(relationships.some(edge =>
+    edge.type === 'CALLBACK_STORED_IN_PROPERTY' && edge.fromId === handler.stableId && edge.toId === property.stableId));
+  assert.ok(relationships.some(edge =>
+    edge.type === 'CALLBACK_STORED_IN_PROPERTY' && edge.fromId === closure.stableId && edge.toId === property.stableId));
+});
+
+test('tracks callback storage and invocation through local callback collections', async () => {
+  const { entities, relationships } = await extract({
+    'CallbackCollection.swift': [
+      'func run(_ handler: @escaping () -> Void) {',
+      '    var listeners: [() -> Void] = []',
+      '    listeners.append(handler)',
+      '    for listener in listeners { listener() }',
+      '}',
+      '',
+    ].join('\n'),
+  });
+  const handler = entities.find(entity => entity.props.swiftKind === 'Parameter' && entity.props.name === 'handler');
+  const listeners = entities.find(entity => entity.props.swiftKind === 'LocalBinding' && entity.props.name === 'listeners');
+  const listenerCall = entities.find(entity => entity.props.swiftKind === 'Call' && entity.props.name === 'listener');
+  assert.ok(handler && listeners && listenerCall);
+  assert.ok(relationships.some(edge =>
+    edge.type === 'CALLBACK_STORED_IN_CONTAINER' && edge.fromId === handler.stableId && edge.toId === listeners.stableId));
+  assert.ok(relationships.some(edge =>
+    edge.type === 'INVOKES_CALLBACK_IN_CONTAINER' && edge.fromId === listenerCall.stableId && edge.toId === listeners.stableId));
+});
+
+test('tracks callback storage and invocation through callback-array properties', async () => {
+  const { entities, relationships } = await extract({
+    'CallbackBus.swift': [
+      'class Bus {',
+      '    var listeners: [() -> Void] = []',
+      '    func add(_ handler: @escaping () -> Void) {',
+      '        self.listeners.append(handler)',
+      '        listeners.append { work() }',
+      '    }',
+      '    func fire() {',
+      '        for listener in self.listeners { listener() }',
+      '    }',
+      '}',
+      '',
+    ].join('\n'),
+  });
+  const property = entities.find(entity => entity.props.swiftKind === 'Property' && entity.props.name === 'listeners');
+  const handler = entities.find(entity => entity.props.swiftKind === 'Parameter' && entity.props.name === 'handler');
+  const closure = entities.find(entity => entity.props.swiftKind === 'Closure');
+  const listenerCall = entities.find(entity => entity.props.swiftKind === 'Call' && entity.props.name === 'listener');
+  assert.ok(property && handler && closure && listenerCall);
+  assert.ok(relationships.some(edge =>
+    edge.type === 'CALLBACK_STORED_IN_CONTAINER' && edge.fromId === handler.stableId && edge.toId === property.stableId));
+  assert.ok(relationships.some(edge =>
+    edge.type === 'CALLBACK_STORED_IN_CONTAINER' && edge.fromId === closure.stableId && edge.toId === property.stableId));
+  assert.ok(relationships.some(edge =>
+    edge.type === 'INVOKES_CALLBACK_IN_CONTAINER' && edge.fromId === listenerCall.stableId && edge.toId === property.stableId));
+});
+
+test('tracks callback dictionaries through subscript, updateValue and optional binding', async () => {
+  const { entities, relationships } = await extract({
+    'CallbackDictionary.swift': [
+      'class Bus {',
+      '    var handlers: [String: () -> Void] = [:]',
+      '    func add(_ key: String, _ handler: @escaping () -> Void) {',
+      '        handlers[key] = handler',
+      '        handlers.updateValue({ work() }, forKey: key)',
+      '    }',
+      '    func fire(_ key: String) {',
+      '        handlers[key]?()',
+      '        if let h = handlers[key] { h() }',
+      '        for (k, v) in handlers { v() }',
+      '    }',
+      '}',
+      '',
+    ].join('\n'),
+  });
+  const property = entities.find(entity => entity.props.swiftKind === 'Property' && entity.props.name === 'handlers');
+  const handler = entities.find(entity => entity.props.swiftKind === 'Parameter' && entity.props.name === 'handler');
+  const closure = entities.find(entity => entity.props.swiftKind === 'Closure');
+  assert.ok(property && handler && closure);
+  assert.ok(relationships.some(edge =>
+    edge.type === 'CALLBACK_STORED_IN_CONTAINER' && edge.fromId === handler.stableId && edge.toId === property.stableId));
+  assert.ok(relationships.some(edge =>
+    edge.type === 'CALLBACK_STORED_IN_CONTAINER' && edge.fromId === closure.stableId && edge.toId === property.stableId));
+  const invoked = relationships.filter(edge =>
+    edge.type === 'INVOKES_CALLBACK_IN_CONTAINER' && edge.toId === property.stableId);
+  assert.ok(invoked.length >= 3);
+});
+
+test('propagates callback container aliases to the underlying container', async () => {
+  const { entities, relationships } = await extract({
+    'CallbackContainerAlias.swift': [
+      'class Bus {',
+      '    var handlers: [String: () -> Void] = [:]',
+      '    func add(_ h: @escaping () -> Void) {',
+      '        let local = handlers',
+      '        local["a"] = h',
+      '        for (_, cb) in local { cb() }',
+      '    }',
+      '}',
+      '',
+    ].join('\n'),
+  });
+  const property = entities.find(entity => entity.props.swiftKind === 'Property' && entity.props.name === 'handlers');
+  const handler = entities.find(entity => entity.props.swiftKind === 'Parameter' && entity.props.name === 'h');
+  const local = entities.find(entity => entity.props.swiftKind === 'LocalBinding' && entity.props.name === 'local');
+  const callbackCall = entities.find(entity => entity.props.swiftKind === 'Call' && entity.props.name === 'cb');
+  assert.ok(property && handler && local && callbackCall);
+  assert.ok(relationships.some(edge =>
+    edge.type === 'ALIASES_CONTAINER' && edge.fromId === local.stableId && edge.toId === property.stableId));
+  assert.ok(relationships.some(edge =>
+    edge.type === 'CALLBACK_STORED_IN_CONTAINER' && edge.fromId === handler.stableId && edge.toId === property.stableId));
+  assert.ok(relationships.some(edge =>
+    edge.type === 'INVOKES_CALLBACK_IN_CONTAINER' && edge.fromId === callbackCall.stableId && edge.toId === property.stableId));
+});
+
+test('flattens nested callback container subscripts to the root container', async () => {
+  const { entities, relationships } = await extract({
+    'NestedCallbackCollections.swift': [
+      'func run(_ h: @escaping () -> Void) {',
+      '    var matrix: [[() -> Void]] = []',
+      '    let row = matrix[0]',
+      '    row.append(h)',
+      '    for f in row { f() }',
+      '}',
+      '',
+    ].join('\n'),
+  });
+  const matrix = entities.find(entity => entity.props.swiftKind === 'LocalBinding' && entity.props.name === 'matrix');
+  const row = entities.find(entity => entity.props.swiftKind === 'LocalBinding' && entity.props.name === 'row');
+  const handler = entities.find(entity => entity.props.swiftKind === 'Parameter' && entity.props.name === 'h');
+  const callbackCall = entities.find(entity => entity.props.swiftKind === 'Call' && entity.props.name === 'f');
+  assert.ok(matrix && row && handler && callbackCall);
+  assert.ok(relationships.some(edge =>
+    edge.type === 'ALIASES_CONTAINER' && edge.fromId === row.stableId && edge.toId === matrix.stableId));
+  assert.ok(relationships.some(edge =>
+    edge.type === 'CALLBACK_STORED_IN_CONTAINER' && edge.fromId === handler.stableId && edge.toId === matrix.stableId));
+  assert.ok(relationships.some(edge =>
+    edge.type === 'INVOKES_CALLBACK_IN_CONTAINER' && edge.fromId === callbackCall.stableId && edge.toId === matrix.stableId));
+});
+
 function edgeOwner(relationships, entity, ownerId) {
   return relationships.some(edge => edge.type === 'ENCLOSED_BY' && edge.fromId === entity.stableId && edge.toId === ownerId);
 }

@@ -127,8 +127,8 @@ Native-деревья освобождаются N-API finalizer'ами, поэ�
 | `AST_CHILD` | ближайший emitted-родитель `->` прямой emitted-потомок (param, statement, control, expression-call и т.п.) |
 | `WRITES_TO` | `Assignment -> LocalBinding/Parameter/Property`, если цель однозначно разрешена (лексическая область, `self.prop`, `typedValue.prop`) |
 
-Всего в каноническом каталоге после CFG + value/callback/effect + module overlay: **3 558 013 узлов** и
-**12 236 789 связей**. Исходный emitter-прогон дал raw 3 556 669 / 8 540 484
+Всего в каноническом каталоге после CFG + value/callback/effect + module overlay: **3 613 115 узлов** и
+**12 382 193 связей**. Исходный emitter-прогон дал raw 3 556 669 / 8 540 484
 (83 duplicate entity IDs и 79 duplicate relationship signatures смержены stage'ом);
 CFG/dataflow overlay применён инкрементально к canonical Parquet.
 
@@ -173,13 +173,13 @@ CFG/dataflow overlay применён инкрементально к canonical 
 | `RETURN_CALL` | 82 255 |
 | `ASSIGNMENT_CALL` | 99 108 |
 | `RECEIVER_CALL` | 31 686 |
-| `READS_FROM` | 1 202 305 |
-| `CAPTURES_VALUE` | 123 985 |
+| `READS_FROM` | 1 201 048 |
+| `CAPTURES_VALUE` | 123 920 |
 | `ARGUMENT_BINDS_TO` | 506 999 |
 | `CALLBACK_ARGUMENT` | 133 758 |
 | `CALLBACK_PARAMETER` | 9 927 |
-| `INVOKES_CLOSURE` | 4 772 |
-| `INVOKES_CALLBACK_PARAMETER` | 9 837 |
+| `INVOKES_CLOSURE` | 4 925 |
+| `INVOKES_CALLBACK_PARAMETER` | 9 844 |
 | `EXTENDS` | 17 032 |
 | `ALIASES` | 918 |
 
@@ -303,7 +303,7 @@ node --expose-gc graph\static-extract\swift\buildCfgOverlay.mjs
 - обновляет Neo4j точечно, без полного переимпорта.
 
 `validate_catalog.py` после overlay: `ok: true`, `failures: []`,
-canonical 3 558 013 nodes / 12 236 789 relationships.
+canonical 3 613 115 nodes / 12 382 193 relationships.
 
 ## Value, callback и dataflow overlay
 
@@ -311,15 +311,20 @@ canonical 3 558 013 nodes / 12 236 789 relationships.
 
 | Связь | Кол-во | Что означает |
 |---|---:|---|
-| `READS_FROM` | 1 202 305 | ближайший исполняемый anchor (`Call`/`Assignment`/`Return`/`Branch`/`Loop`/`LocalBinding`/`Closure`) читает локальный `Parameter`/`LocalBinding` |
-| `CAPTURES_VALUE` | 123 985 | `CallbackFn` (closure) читает объявление из внешней lexical scope — захват |
-| `READS_PROPERTY` | 448 507 | чтение property: текущий тип (`self.name` / bare) или receiver с синтаксически известным типом |
+| `READS_FROM` | 1 201 048 | ближайший исполняемый anchor (`Call`/`Assignment`/`Return`/`Branch`/`Loop`/`LocalBinding`/`Closure`) читает локальный `Parameter`/`LocalBinding` |
+| `CAPTURES_VALUE` | 123 920 | `CallbackFn` (closure) читает объявление из внешней lexical scope — захват |
+| `READS_PROPERTY` | 447 770 | чтение property: текущий тип (`self.name` / bare) или receiver с синтаксически известным типом |
 | `ARGUMENT_BINDS_TO` | 506 999 | resolved `Call` связан с конкретным `Parameter` callee по позиции и external label |
 | `CALLBACK_PARAMETER` | 9 927 | trailing-closure аргумент связан с closure-параметром callee |
 | `CALLBACK_ARGUMENT` | 133 758 | `Call -[:CALLBACK_ARGUMENT]-> CallbackFn` по прямому `AST_CHILD` |
-| `INVOKES_CLOSURE` | 4 772 | прямой вызов локальной переменной, инициализированной closure |
-| `INVOKES_CALLBACK_PARAMETER` | 9 837 | прямой вызов параметра с function-типом |
-| `INVOKES_CALLBACK_PROPERTY` | 10 065 | прямой/optional вызов property с function-типом (`self.onTap?()`, `model.onTap?()`) |
+| `INVOKES_CLOSURE` | 4 925 | прямой вызов локальной переменной, инициализированной closure |
+| `INVOKES_CALLBACK_PARAMETER` | 9 844 | прямой вызов параметра с function-типом |
+| `INVOKES_CALLBACK_PROPERTY` | 10 068 | прямой/optional вызов property с function-типом (`self.onTap?()`, `model.onTap?()`) |
+| `ALIASES_CALLBACK` | 3 948 | локальный alias/переприсваивание closure, callback-параметра или callback-property |
+| `CALLBACK_STORED_IN_PROPERTY` | 9 714 | closure/параметр/property-значение записывается в callback-property |
+| `CALLBACK_STORED_IN_CONTAINER` | 191 | callback добавляется в локальный/типизированный callback-массив (`append`/`insert`, array literal) |
+| `INVOKES_CALLBACK_IN_CONTAINER` | 113 | вызов элемента callback-контейнера в `for-in` |
+| `ALIASES_CONTAINER` | 77 | локальная переменная/присваивание ссылается на существующий callback-контейнер |
 
 `ARGUMENT_BINDS_TO` строится консервативно: требуется совпадение числа
 аргументов и параметров, затем каждого label с `externalName` (для unlabeled —
@@ -333,7 +338,23 @@ canonical 3 558 013 nodes / 12 236 789 relationships.
 reads без type checker не угадываются. `CAPTURES_VALUE` — это пересечение
 чтения с границей closure: `CallbackFn -> внешний Parameter/LocalBinding`.
 
-`READS_PROPERTY` резолвит 341 885 чтений членов **текущего типа** (bare и `self.name`) и 106 622 чтений через receiver с синтаксически известным типом (`model.value`, где `model: Model`, `let x: Model` или инициализирован конструктором этого типа). Для cross-file используется `buildTypeMemberIndex.py`: 161 119 уникальных пар `(typeName, propertyName)` по 19 941 имени типа; 10 166 неоднозначных пар пропущены, а не угаданы. Это всё ещё не type-aware member lookup: `otherObj` без выводимого типа, generic-члены/ограничения и цепочки произвольной глубины остаются `unknown`.
+`READS_PROPERTY` резолвит 341 267 чтений членов **текущего типа** (bare и `self.name`) и 106 503 чтения через receiver с синтаксически известным типом (`model.value`, где `model: Model`, `let x: Model` или инициализирован конструктором этого типа). Для cross-file используется `buildTypeMemberIndex.py`: 161 119 уникальных пар `(typeName, propertyName)` по 19 941 имени типа; 10 166 неоднозначных пар пропущены, а не угаданы. Это всё ещё не type-aware member lookup: `otherObj` без выводимого типа, generic-члены/ограничения и цепочки произвольной глубины остаются `unknown`.
+
+Для callback-значений добавлен локальный points-to слой: `ALIASES_CALLBACK`
+связывает `LocalBinding` с closure/параметром/property при инициализации или
+присваивании, а `CALLBACK_STORED_IN_PROPERTY` — closure/параметр/property с
+callback-типизированным `PropertyDeclaration` при `self.onTap = handler` или
+`self.onTap = { ... }`. Это позволяет видеть пути вроде `handler -> onTap ->
+invoke`; массивы/словари/контейнеры и глубокая heap-точность пока не входят.
+
+Контейнерный points-to слой (`CALLBACK_STORED_IN_CONTAINER`, `INVOKES_CALLBACK_IN_CONTAINER`)
+покрывает локальные/типизированные массивы и словари callback-ов:
+`listeners.append(handler)`, `listeners.append { ... }`, `handlers.updateValue(...)`,
+`let xs = [handler]`, `listeners = [handler]`, `map[key] = handler`,
+`for listener in listeners { listener() }`, `handlers[key]?()` и
+`if let h = handlers[key] { h() }`. Это 191 запись в контейнер и 113 вызовов элемента; `ALIASES_CONTAINER` (77)
+связывает локальный alias/присваивание с исходным контейнером. Множества/вложенные
+и произвольные коллекции и глубокая heap-точность пока не входят.
 
 Call effects (await/try) записаны свойствами `callHasAwait` и `callTryKind`
 (`try`/`optional`/`force`): затронуто **19 143** Call-узла, из них await 1 290,
@@ -357,8 +378,11 @@ node --expose-gc graph\static-extract\swift\buildCfgOverlay.mjs --valueflow-only
 батчам. Эмиттер для будущих полных прогонов уже включает `valueflow.mjs`
 автоматически; call-binding слой пока является отдельным post-import pass.
 
-Оставшиеся честные пробелы: type-aware member/overload resolution, generic/type-argument связи,
-generic signatures, runtime alias и полный indirect-call resolution. Cross-file syntactic
+Source-level остаточный список реализован синтаксически: generic signatures и
+argument bindings, overload groups/candidates, вложенные/словарные контейнеры,
+container aliases и unified DYNAMIC_CALL_TARGET. За пределами синтаксического
+слоя остаются type-checked overload choice/witness tables, произвольная heap-точность
+и ObjC/runtime dynamic dispatch; им нужен macOS SDK/рантайм. Cross-file syntactic
 property reads и вызовы callback-свойств реализованы консервативно.
 Module/import graph, await/try effects, `try/catch`, `defer` CFG и syntactic receiver reads уже реализованы. Это не подменяется именами методов.
 
@@ -377,6 +401,78 @@ Foundation` (3 632 import-объявления), `UIKit` (2 653), `Display` (2 1
 Граф строится и применяется скриптом `applyModuleGraph.py`; обратно в Parquet
 и Neo4j пишутся только новые Module-узлы и три типа связей. Это граф
 модульных зависимостей по import-объявлениям, не граф SwiftPM-пакетов.
+
+## Generic parameter declarations
+
+`applyGenericParams.py` материализует уже извлечённые `typeParameterNames` из
+`Fn`/`TypeDeclaration` в адресуемые узлы:
+
+- **4 022** `SwiftGenericParameter` узла;
+- **4 022** связи `HAS_GENERIC_PARAMETER`;
+- **1 771** owner-объявление (1 267 `Fn` + 504 `TypeDeclaration`);
+- у параметра есть `name`, `index`, `ownerStableId`, `ownerName`, `ownerKind`.
+
+Это синтаксические объявления параметров, а не type checker. Отдельный overlay
+`buildGenericsOverlay.mjs` + `applyGenericsOverlay.py` добавляет:
+
+- **39 608** узлов `SwiftGenericTypeUse` (`baseType`, `typeArguments`, syntax);
+- **1 581** узел `SwiftGenericConstraint` (`constraintText`, `constraintType`, `kind`);
+- `HAS_TYPE_USE` — **39 601**;
+- `USES_TYPE` — **7 753**;
+- `TYPE_ARGUMENT` — **10 929**;
+- `HAS_GENERIC_CONSTRAINT` — **1 577**;
+- `CONSTRAINS_TO_TYPE` — **377**.
+
+Разрешение имён типов консервативное: из 35 787 `TypeDeclaration` имён
+уникальны 23 801; 2 530 неоднозначных имён не угадываются. Это синтаксические
+generic uses/constraints и syntactic specialization/overload candidates;
+полное type-checker разрешение остаётся за semantic backend.
+
+## Generic signatures, overloads и dynamic targets
+
+- **1 771** `SwiftGenericSignature` узлов;
+- `HAS_GENERIC_SIGNATURE` — **1 771**;
+- `SIGNATURE_PARAMETER` — **4 022**;
+- `SPECIALIZES_SIGNATURE` — **6 435** (6 222 с совпавшей arity, 213 — несовпавшей);
+- `GENERIC_ARGUMENT_BINDS_PARAMETER` — **6 529** (syntactic position binding);
+- **7 757** `SwiftOverloadGroup` узлов, `HAS_OVERLOAD_MEMBER` — **19 090**;
+- `OVERLOAD_CANDIDATE` — **7 573** для ambiguous call'ов (кандидаты по owner type + имени, не type-checked выбор);
+- `DYNAMIC_CALL_TARGET` — **22 807**:
+  - direct-callback-parameter — 9 844;
+  - callback-property — 7 984;
+  - direct-closure — 4 925;
+  - callback-container — 54.
+
+Скрипты: `applyGenericSignatures.py`, `applyOverloadGroups.py`,
+`applyDynamicCallTargets.py`. `DYNAMIC_CALL_TARGET` объединяет локально
+наблюдаемые callback-потоки: direct closure/parameter, значение, сохранённое в
+property или контейнере, включая алиасы. Полный runtime dispatch/ObjC остаётся
+вне source-level модели.
+
+## Compiler-typechecked semantic overlay (реальный Swift 5.10)
+
+Проверены реальным `swiftc -typecheck` в Docker `swift:5.10` (Linux):
+
+- **ChatHistoryChanges** — 4 файла, `Foundation` only, typecheck OK — 22 call targets (12 уникальных callee);
+- **MTProtoRustEngineMapping** — 1 файл, `Foundation` only, typecheck OK — 9 call targets;
+- **XMLCoder** — 33 файла (`Auxiliaries`+`Decoder`+`Encoder` package targets), typecheck OK — 1 call target;
+- **Candidate** — `LineRangeIndex.swift` + `RangeBench.swift`, typecheck OK — 0 mapped project call targets;
+- **LoomWireBytes** — 2 файла, typecheck OK в **Swift 6.2** (`unsafe` syntax) — 0 mapped project call targets (вызовы в основном stdlib);
+- **LoomAudioPayload** — 1 файл, typecheck OK в Swift 6.2 против собранного `LoomWireBytes.swiftmodule` — **17** call targets (9 уникальных).
+
+Итого добавлены:
+
+- **6** узлов `SwiftSemanticCheck` (`status=typechecked`; 4 на Swift 5.10, 2 на Swift 6.2);
+- `SEMANTIC_CHECK_OF_MODULE` — **8** (XMLCoder package связан с 3 target-модулями);
+- `SEMANTIC_CALL_TARGET` — **49** (22 + 9 + 1 + 17): компиляторно разрешённые callee'ы;
+- 23 вызова имеют `genericSubstitution` из `substitution_map`;
+- **357** explicit `member_ref_expr` → `SEMANTIC_MEMBER_TARGET` (компиляторно подтверждённые property-чтения) и 357 `SEMANTIC_MEMBER_USE_IN_FN`;
+- каждый `SEMANTIC_CALL_TARGET` хранит `returnType`, `compiler`, `resolution=swiftc-typechecked`.
+
+Это единственные факты в semantic overlay, которые прошли реальный компилятор. Остальные Swift-модули импортируют Apple-only frameworks или требуют зависимости/рантайм и не
+могут быть typechecked в Linux-контейнере без macOS SDK. Остаточные синтаксические
+overlays (`SPECIALIZES_SIGNATURE`, `OVERLOAD_CANDIDATE`, `DYNAMIC_CALL_TARGET`) явно
+помечены как candidate/syntactic и не смешиваются с `SEMANTIC_CALL_TARGET`.
 
 ## Проверка
 
@@ -408,7 +504,7 @@ Neo4j-загрузка: `npm run graph:neo4j:macos:import` вызывает су
 после импорта в `telegram-macos`: 3 556 588 узлов (3 556 586 канонических + 2 служебных
 `GraphImportRun`/`ExtractionProvenance`) и 8 540 405 связей. После инкрементального
 CFG overlay — 9 635 053 канонические связи; после value/callback overlay —
-**12 236 789** (а с pattern-overlay текущего графа — 12 244 695 связей; узлов в графе — 3 559 305). Контрольный запрос по
+**12 382 193** (а с pattern-overlay текущего графа — 12 390 099 связей; узлов в графе — 3 614 407). Контрольный запрос по
 `updatePeers` находит 11 различных разрешённых callee'ов (15 вызовов), включая
 `Transaction.getPeer`, `Transaction.setStoryItemsInexactMaxId`,
 `TelegramUser.merge`, `updatePeersCustom` и `updatePeerPresences`.

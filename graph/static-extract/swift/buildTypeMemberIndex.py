@@ -26,6 +26,16 @@ def simple_type_name(text: str | None) -> str | None:
     return match.group(1) if match else None
 
 
+def is_callback_collection(type_text: str | None) -> bool:
+    compact = re.sub(r"\s+", "", type_text or "")
+    if "->" not in compact:
+        return False
+    return compact.startswith("[") or bool(re.match(
+        r"^(?:Array|Set|Dictionary|ContiguousArray|ArraySlice|Repeated|AnySequence|AnyCollection)<",
+        compact,
+    ))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
@@ -62,6 +72,7 @@ def main() -> None:
             "id": property_id,
             "typeName": simple_type_name(type_text),
             "isFunctionType": "->" in (type_text or "") or "@autoclosure" in (type_text or ""),
+            "isCallbackCollection": is_callback_collection(type_text),
         }
     for ids in candidates.values():
         if len(ids) > 1:
