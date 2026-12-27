@@ -80,3 +80,52 @@
   произвольная heap-точность не доказываются;
 - процессы — per-root артефакты; автоматического выбора корней и сравнения
   двух реализаций в этом MVP нет.
+
+## Общая Swift/TS модель (`common_model.py`)
+
+`common_model.py` переводит Swift CFG-процесс и TS-процесс в один словарь
+`graphKoda.commonProcess.v1`:
+
+```powershell
+.\.venv\Scripts\python.exe graph\process-extract\common_model.py `
+  --language swift --function <Fn stableId> --out common.swift.json
+.\.venv\Scripts\python.exe graph\process-extract\common_model.py `
+  --language typescript --function src/global/reducers/users.ts:65:7:81:1 `
+  --out common.ts.json
+```
+
+Общие поля:
+
+- `nodes[]`: `entry`, `action`, `decision`, `loop`, `return`, `throw`,
+  `callback`, `boundary`; для каждого узла сохранены `sourceId` и `source`;
+- `flow[]`: нормализованные `next`, `true`, `false`, `case`, `default`, `catch`,
+  `defer`, `callback`; исходный `sourceRelation` также сохранён;
+- `calls[]`: activity → target с `relation` (`CALLS`, `CALL`, `RESOLVES_TO`,
+  `SEMANTIC_CALL_TARGET`, `DYNAMIC_CALL_TARGET` и callback-каналы) и
+  `confidence` (`proved`, `syntactic`, `candidate`, `unknown`);
+- `stateAccess[]`: read/write к local/parameter/property;
+- `expressionEdges[]` для Swift nested expression calls;
+- `diagnostics` и `common_summary`.
+
+TS-адаптер:
+
+- находит Fn-scope по `parentFnStableId`, стартует с CFG-источников без
+  входящих `NEXT/TRUE/FALSE`, проходит достижимые события;
+- синтезирует `typescript:` стабильные ID и добавляет entry-ребро от root Fn;
+- поднимает `CallExpression`/`Call`/`CALLS` и `WRITES_TO`/`READS_FROM`;
+- expression-only CallExpression вне CFG-цепочки добавляет как `expressionOnly`
+  activity, чтобы не потерять `getUpdatedUser`-подобные вызовы.
+
+Swift-адаптер переиспользует `extract.py` и добавляет synthetic `boundary`
+узлы для `BranchArm`/option-целей, сохраняя все CFG-рёбра (включая `case/default`).
+
+Текущий пример:
+
+| Процесс | nodes | flow | calls | nodesByKind |
+|---|---:|---:|---:|---|
+| Swift `updatePeers` | 46 | 59 | 12 | action 17, decision 16, loop 3, callback 2, boundary 6, return 1, entry 1 |
+| TS `updateUser` | 13 | 10 | 3 (`getUpdatedUser`, `updateContactList`, `replaceUsers`) | action 8, decision 2, return 2, entry 1 |
+
+Общий словарь пока не доказывает бизнес-эквивалентность: он даёт
+сопоставимые CFG/эффекты и confidence, а semantic atoms и bisimulation должны
+строиться следующим слоем поверх него.

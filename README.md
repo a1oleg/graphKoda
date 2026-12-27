@@ -238,6 +238,11 @@ Swift-экстрактор теперь строит **структурный CF
 28 branches и 3 inline closure body; запись `updated`/`wasMember`/`wasHidden`
 присутствует как `WRITES_TO`.
 
+`common_model.py` переводит Swift и TS процессы в общий `graphKoda.commonProcess.v1`
+(`entry/action/decision/loop/return/callback/boundary`, `flow`, `calls` с confidence,
+`stateAccess`); например Swift `updatePeers` и TS `updateUser` уже сравнимы в одном
+словаре (46/59 и 13/10 узлов/рёбер соответственно).
+
 ## Extractor 1.5: композитные паттерны и алгоритмы в Neo4j
 
 Детерминированный Cypher-слой поверх уже размеченных примитивов графа.
