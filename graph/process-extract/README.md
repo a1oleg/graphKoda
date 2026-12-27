@@ -115,6 +115,9 @@ TS-адаптер:
 - поднимает `CallExpression`/`Call`/`CALLS` и `WRITES_TO`/`READS_FROM`;
 - expression-only CallExpression вне CFG-цепочки добавляет как `expressionOnly`
   activity, чтобы не потерять `getUpdatedUser`-подобные вызовы.
+- нормализует не только `NEXT/TRUE/FALSE`, но и TS control-flow relations
+  `REJOINS`/`MERGES_TO`/`XOR_JOIN` (без этого терялся путь после
+  `updateContactList` к join и `replaceUsers`).
 
 Swift-адаптер переиспользует `extract.py` и добавляет synthetic `boundary`
 узлы для `BranchArm`/option-целей, сохраняя все CFG-рёбра (включая `case/default`).
@@ -124,8 +127,47 @@ Swift-адаптер переиспользует `extract.py` и добавля
 | Процесс | nodes | flow | calls | nodesByKind |
 |---|---:|---:|---:|---|
 | Swift `updatePeers` | 46 | 59 | 12 | action 17, decision 16, loop 3, callback 2, boundary 6, return 1, entry 1 |
-| TS `updateUser` | 13 | 10 | 3 (`getUpdatedUser`, `updateContactList`, `replaceUsers`) | action 8, decision 2, return 2, entry 1 |
+| TS `updateUser` | 13 | 11 | 3 (`getUpdatedUser`, `updateContactList`, `replaceUsers`) | action 8, decision 2, return 2, entry 1 |
 
 Общий словарь пока не доказывает бизнес-эквивалентность: он даёт
 сопоставимые CFG/эффекты и confidence, а semantic atoms и bisimulation должны
 строиться следующим слоем поверх него.
+
+## Абстрактный интерпретатор (`interpreter.py`)
+
+`execute(commonProcess, testCase)` гоняет CFG без Camunda:
+
+- `decisionPolicy`: `false` / `true` / `alternate`;
+- `choices`: явная последовательность истинностей для decision/option-веток;
+- `loopIterations`: сколько раз разрешено продолжить каждый loop;
+- `maxSteps`: защита от бесконечного цикла.
+
+Call-события являются наблюдаемыми terminal-effect actions: интерпретатор не
+исполняет реальный Swift/TS-код и не подменяет внешние вызовы. Он сравнивает
+**абстрактные трассы** `write/call/action/decision/loop/callback/return`.
+
+```powershell
+.\.venv\Scripts\python.exe graph\process-extract\interpreter.py `
+  --out ..\graphKoda-data\process-extract\comparison-updatePeers-updateUser.json
+```
+
+`compare_processes()` составляет отчёт:
+
+- `abstractTraceEqual` по каждому тесту;
+- SequenceMatcher similarity абстрактных трасс;
+- token histogram similarity;
+- Jaccard по именам реально исполненных target-ов;
+- `summary` и оговорка, что это не bisimulation и не business oracle.
+
+Первый реальный прогон `updatePeers` (Swift) vs `updateUser` (TS):
+
+- 4 теста;
+- 0 совпавших abstract trace;
+- mean abstract-trace similarity ≈ **0.189**;
+- mean histogram similarity ≈ **0.354**;
+- mean call-target Jaccard = **0**.
+
+Это ожидаемо: Swift root — крупный оркестратор (36 CFG events, 16 branches,
+3 loops, 12 calls), TS root — короткий редьюсер (11 flow edges, 2 branches,
+3 calls). Тестовый путь TS уже подтверждён: explicit sequence `[false,true]`
+приводит к `updateContactList → replaceUsers → return`.

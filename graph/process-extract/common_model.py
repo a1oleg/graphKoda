@@ -35,7 +35,12 @@ FLOW_KIND = {
     "OPTION_CASE": "case", "OPTION_DEFAULT": "default",
     "CATCH": "catch", "DEFER_EXECUTES": "defer",
     "CALLBACK_ARGUMENT": "callback", "INVOKES_CLOSURE": "callback",
+    "REJOINS": "next", "MERGES_TO": "next", "XOR_JOIN": "next",
 }
+TS_FLOW_RELATIONS = (
+    "NEXT", "TRUE", "FALSE", "OPTION_CASE", "OPTION_DEFAULT", "CATCH",
+    "REJOINS", "MERGES_TO", "XOR_JOIN",
+)
 
 
 def _node_id(language: str, stable_id: str) -> str:
@@ -233,9 +238,9 @@ def extract_ts_process(catalog: Path, function_id: str | None = None, name: str 
         ).fetchall()
         con.executemany("INSERT INTO fn_scope_ids VALUES (?)", [(row[0],) for row in scope_rows])
         cfg_rows = con.execute(
-            """SELECT r.from_id, r.to_id, r.rel_type, r.props_json
+            f"""SELECT r.from_id, r.to_id, r.rel_type, r.props_json
                FROM canonical_relationships r
-               WHERE r.rel_type IN ('NEXT','TRUE','FALSE','OPTION_CASE','OPTION_DEFAULT','CATCH','DEFER_EXECUTES')
+               WHERE r.rel_type IN ({','.join(repr(item) for item in TS_FLOW_RELATIONS)})
                  AND r.from_id IN (SELECT id FROM fn_scope_ids)
                  AND r.to_id IN (SELECT id FROM fn_scope_ids)
                ORDER BY r.from_id, r.rel_type, r.to_id"""
@@ -329,7 +334,7 @@ def extract_ts_process(catalog: Path, function_id: str | None = None, name: str 
             flow.append({
                 "from": _node_id("typescript", from_id),
                 "to": _node_id("typescript", to_id),
-                "kind": FLOW_KIND[rel_type],
+                "kind": FLOW_KIND.get(rel_type, "next"),
                 "sourceRelation": rel_type,
             })
         for seed in entry_seeds:

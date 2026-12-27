@@ -241,7 +241,13 @@ Swift-экстрактор теперь строит **структурный CF
 `common_model.py` переводит Swift и TS процессы в общий `graphKoda.commonProcess.v1`
 (`entry/action/decision/loop/return/callback/boundary`, `flow`, `calls` с confidence,
 `stateAccess`); например Swift `updatePeers` и TS `updateUser` уже сравнимы в одном
-словаре (46/59 и 13/10 узлов/рёбер соответственно).
+словаре (46/59 и 13/11 узлов/рёбер соответственно).
+
+`interpreter.py` исполняет общий IR без Camunda по branch-policy тест-кейсам
+(`choices`, `loopIterations`) и сравнивает абстрактные трассы. Первый прогон
+`updatePeers` ↔ `updateUser`: 0 совпавших трасс из 4, mean trace similarity ≈0.189,
+histogram similarity ≈0.354, общих имён call targets нет; TS-ветка `[false,true]`
+реально проходит `updateContactList → replaceUsers → return`.
 
 ## Extractor 1.5: композитные паттерны и алгоритмы в Neo4j
 

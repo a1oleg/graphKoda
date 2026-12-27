@@ -48,7 +48,7 @@ class CommonProcessModelTest(unittest.TestCase):
         self.assertEqual(process["root"]["kind"], "entry")
         summary = common_summary(process)
         self.assertEqual(summary["nodeCount"], 13)
-        self.assertEqual(summary["flowCount"], 10)
+        self.assertEqual(summary["flowCount"], 11)
         self.assertEqual(summary["nodesByKind"], {
             "action": 8, "decision": 2, "entry": 1, "return": 2,
         })
