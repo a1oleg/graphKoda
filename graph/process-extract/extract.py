@@ -37,6 +37,7 @@ CALL_RELATIONS = (
     "INVOKES_CLOSURE", "INVOKES_CALLBACK_PARAMETER",
     "INVOKES_CALLBACK_PROPERTY", "INVOKES_CALLBACK_IN_CONTAINER",
 )
+EXPRESSION_CALL_RELATIONS = ("ASSIGNMENT_CALL", "RETURN_CALL", "ARGUMENT_CALL", "RECEIVER_CALL")
 
 
 def _json(value: str | None) -> dict[str, Any]:
@@ -124,6 +125,12 @@ def _build_scope(con: duckdb.DuckDBPyConnection, root_id: str) -> None:
             WHERE rel_type IN ({','.join(repr(item) for item in INLINE_CALLBACK_RELATIONS)})"""
     )
     con.execute(
+        f"""CREATE OR REPLACE TEMP TABLE expression_call_edges AS
+            SELECT from_id, to_id, rel_type
+            FROM canonical_relationships
+            WHERE rel_type IN ({','.join(repr(item) for item in EXPRESSION_CALL_RELATIONS)})"""
+    )
+    con.execute(
         """CREATE OR REPLACE TEMP TABLE traversal_edges AS
            SELECT from_id, to_id FROM cfg_edges
            UNION ALL
@@ -140,6 +147,25 @@ def _build_scope(con: duckdb.DuckDBPyConnection, root_id: str) -> None:
            )
            SELECT DISTINCT id FROM reachable""",
         [root_id],
+    )
+    con.execute(
+        """CREATE OR REPLACE TEMP TABLE nested_call_ids AS
+           WITH RECURSIVE nested(id) AS (
+             SELECT e.to_id
+             FROM expression_call_edges e
+             JOIN process_ids p ON p.id = e.from_id
+             UNION
+             SELECT e.to_id
+             FROM nested n
+             JOIN expression_call_edges e ON e.from_id = n.id
+           )
+           SELECT DISTINCT id FROM nested"""
+    )
+    con.execute(
+        """CREATE OR REPLACE TEMP TABLE call_scope_ids AS
+           SELECT id FROM process_ids
+           UNION
+           SELECT id FROM nested_call_ids"""
     )
 
 
@@ -196,6 +222,19 @@ def extract_process(catalog: Path, function_id: str | None = None, name: str | N
             event["labels"] = labels
             events.append(event)
             event_by_id[stable_id] = event
+        nested_rows = con.execute(
+            """SELECT e.stable_id, e.labels, e.props_json
+               FROM canonical_entities e
+               JOIN nested_call_ids n ON n.id = e.stable_id"""
+        ).fetchall()
+        nested_by_id: dict[str, dict[str, Any]] = {}
+        for stable_id, labels, props_json in nested_rows:
+            props = _json(props_json)
+            event = _event_props("call", props)
+            event["stableId"] = stable_id
+            event["nested"] = True
+            event["labels"] = labels
+            nested_by_id[stable_id] = event
         events.sort(key=lambda e: (
             e.get("startLine") if e.get("startLine") is not None else 10**9,
             e.get("startColumn") if e.get("startColumn") is not None else 10**9,
@@ -227,12 +266,42 @@ def extract_process(catalog: Path, function_id: str | None = None, name: str | N
         edges.sort(key=lambda e: (e["from"], e["kind"], e["to"]))
 
         # Call resolutions and callback target links for events in scope.
+        expression_rows = con.execute(
+            """SELECT from_id, to_id, rel_type
+               FROM expression_call_edges
+               WHERE from_id IN (SELECT id FROM call_scope_ids)
+                 AND to_id IN (SELECT id FROM nested_call_ids)
+               ORDER BY from_id, rel_type, to_id"""
+        ).fetchall()
+        expression_children: dict[str, list[tuple[str, str]]] = defaultdict(list)
+        for from_id, to_id, rel_type in expression_rows:
+            expression_children[from_id].append((to_id, rel_type))
+
+        def nested_calls_for(event_id: str) -> list[dict[str, Any]]:
+            result = []
+            seen: set[str] = set()
+            stack = list(expression_children.get(event_id, []))
+            while stack:
+                child_id, rel_type = stack.pop(0)
+                if child_id in seen:
+                    continue
+                seen.add(child_id)
+                child = nested_by_id.get(child_id)
+                if child is not None:
+                    item = {**child, "viaRelation": rel_type}
+                    item.pop("nested", None)
+                    result.append(item)
+                stack.extend(expression_children.get(child_id, []))
+            return sorted(result, key=lambda item: (
+                item.get("startLine") or 0, item.get("startColumn") or 0, item["stableId"],
+            ))
+
         resolution_rows = con.execute(
             f"""SELECT r.from_id, r.to_id, r.rel_type, r.props_json,
                        e.labels, e.props_json
                 FROM canonical_relationships r
                 JOIN canonical_entities e ON e.stable_id = r.to_id
-                WHERE r.from_id IN (SELECT id FROM process_ids)
+                WHERE r.from_id IN (SELECT id FROM call_scope_ids)
                   AND r.rel_type IN ({','.join(repr(item) for item in CALL_RELATIONS)})
                 ORDER BY r.from_id, r.rel_type, r.to_id"""
         ).fetchall()
@@ -258,9 +327,15 @@ def extract_process(catalog: Path, function_id: str | None = None, name: str | N
             targets_by_call[from_id].append(item)
         for call_id, targets in targets_by_call.items():
             event = event_by_id.get(call_id)
-            if event is None:
-                continue
-            event["targets"] = targets
+            if event is not None:
+                event["targets"] = targets
+            nested = nested_by_id.get(call_id)
+            if nested is not None:
+                nested["targets"] = targets
+        for event in events:
+            children = nested_calls_for(event["stableId"])
+            if children:
+                event["nestedCalls"] = children
 
         # State writes for Assignment events.
         write_rows = con.execute(
@@ -324,12 +399,15 @@ def extract_process(catalog: Path, function_id: str | None = None, name: str | N
         call_events = [event for event in events if event["kind"] == "call"]
         with_targets = sum(1 for event in call_events if event.get("targets"))
         semantic_calls = sum(1 for event in call_events if any(t["relation"] == "SEMANTIC_CALL_TARGET" for t in event.get("targets", [])))
+        nested_calls_with_targets = {call_id for call_id, targets in targets_by_call.items() if targets} & set(nested_by_id)
         diagnostics = {
             "eventCount": len(events),
             "edgeCount": len(edges),
             "callCount": len(call_events),
             "callsWithTargets": with_targets,
             "semanticCallTargets": semantic_calls,
+            "nestedCallCount": len(nested_by_id),
+            "nestedCallsWithTargets": len(nested_calls_with_targets),
             "branchCount": sum(1 for event in events if event["kind"] == "branch"),
             "loopCount": sum(1 for event in events if event["kind"] == "loop"),
             "closureCount": sum(1 for event in events if event["kind"] == "closure"),

@@ -24,6 +24,8 @@ class SwiftProcessExtractTest(unittest.TestCase):
         self.assertEqual(diagnostics["edgeCount"], 121)
         self.assertEqual(diagnostics["callCount"], 30)
         self.assertEqual(diagnostics["callsWithTargets"], 22)
+        self.assertEqual(diagnostics["nestedCallCount"], 4)
+        self.assertEqual(diagnostics["nestedCallsWithTargets"], 4)
         self.assertEqual(diagnostics["branchCount"], 28)
         self.assertEqual(diagnostics["closureCount"], 3)
         self.assertEqual(diagnostics["edgesByKind"]["CALLBACK_ARGUMENT"], 3)
@@ -42,6 +44,21 @@ class SwiftProcessExtractTest(unittest.TestCase):
         root_call = self.process["events"][0]
         self.assertEqual(root_call["kind"], "call")
         self.assertEqual(root_call["name"], "updatePeersInternal")
+
+    def test_nested_expression_calls_attach_to_parent_event(self):
+        assignments = [
+            event for event in self.process["events"]
+            if event["kind"] == "assignment" and event.get("nestedCalls")
+        ]
+        merge = next(
+            call
+            for event in assignments
+            for call in event["nestedCalls"]
+            if call["name"] == "merge"
+        )
+        self.assertEqual(merge["viaRelation"], "ASSIGNMENT_CALL")
+        self.assertEqual(merge["targets"][0]["name"], "merge")
+        self.assertEqual(merge["targets"][0]["relation"], "CALLS")
 
     def test_assignments_and_parameters_are_present(self):
         writes = {

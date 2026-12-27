@@ -31,6 +31,9 @@
   `CALLS`, `SEMANTIC_CALL_TARGET`, `DYNAMIC_CALL_TARGET`, `INVOKES_CLOSURE`,
   `INVOKES_CALLBACK_PARAMETER`, `INVOKES_CALLBACK_PROPERTY`,
   `INVOKES_CALLBACK_IN_CONTAINER`;
+- вложенные expression calls внутри событий (`ASSIGNMENT_CALL`, `RETURN_CALL`,
+  `ARGUMENT_CALL`, `RECEIVER_CALL`) — отдельно в `event.nestedCalls`, с теми же
+  targets;
 - Assignment-события с `WRITES_TO` (state writes);
 - параметры корневой функции.
 
@@ -59,6 +62,8 @@
 
 - 69 events, 121 edges;
 - 30 calls, у 22 есть graph targets;
+- 4 nested expression calls: `merge`, `mergeChannel`, `mergeCommunity` привязаны
+  к Assignment-событиям, `update` — к Return-событию;
 - 28 branches, 3 closure bodies (callback argument вызова
   `updatePeersInternal`);
 - resolved target `updatePeersInternal` через `CALLS`, плюс assignment-записи
@@ -75,4 +80,3 @@
   произвольная heap-точность не доказываются;
 - процессы — per-root артефакты; автоматического выбора корней и сравнения
   двух реализаций в этом MVP нет.
-
