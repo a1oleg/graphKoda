@@ -128,7 +128,7 @@ Native-деревья освобождаются N-API finalizer'ами, поэ�
 | `WRITES_TO` | `Assignment -> LocalBinding/Parameter/Property`, если цель однозначно разрешена (лексическая область, `self.prop`, `typedValue.prop`) |
 
 Всего в каноническом каталоге после CFG + value/callback/effect + module overlay: **3 558 013 узлов** и
-**12 115 393 связей**. Исходный emitter-прогон дал raw 3 556 669 / 8 540 484
+**12 236 789 связей**. Исходный emitter-прогон дал raw 3 556 669 / 8 540 484
 (83 duplicate entity IDs и 79 duplicate relationship signatures смержены stage'ом);
 CFG/dataflow overlay применён инкрементально к canonical Parquet.
 
@@ -156,12 +156,13 @@ CFG/dataflow overlay применён инкрементально к canonical 
 |---|---:|
 | `AST_CHILD` | 3 439 930 |
 | `ENCLOSED_BY` | 2 414 932 |
-| `NEXT` | 1 048 741 |
-| `TRUE` | 301 557 |
-| `FALSE` | 257 731 |
-| `OPTION_CASE` | 63 550 |
-| `OPTION_DEFAULT` | 6 289 |
+| `NEXT` | 1 046 636 |
+| `TRUE` | 301 738 |
+| `FALSE` | 257 932 |
+| `OPTION_CASE` | 63 697 |
+| `OPTION_DEFAULT` | 6 307 |
 | `CATCH` | 2 412 |
+| `DEFER_EXECUTES` | 5 943 |
 | `HAS_MEMBER` | 394 896 |
 | `CALLS` | 289 161 |
 | `HAS_PARAMETER` | 262 318 |
@@ -172,8 +173,8 @@ CFG/dataflow overlay применён инкрементально к canonical 
 | `RETURN_CALL` | 82 255 |
 | `ASSIGNMENT_CALL` | 99 108 |
 | `RECEIVER_CALL` | 31 686 |
-| `READS_FROM` | 1 202 243 |
-| `CAPTURES_VALUE` | 123 807 |
+| `READS_FROM` | 1 202 305 |
+| `CAPTURES_VALUE` | 123 985 |
 | `ARGUMENT_BINDS_TO` | 506 999 |
 | `CALLBACK_ARGUMENT` | 133 758 |
 | `CALLBACK_PARAMETER` | 9 927 |
@@ -260,8 +261,8 @@ CFG строится по statement/control AST, а не по номерам с�
 
 Фактически в `telegram-macos` после overlay:
 
-- `NEXT` 1 048 741, `TRUE` 301 557, `FALSE` 257 731,
-  `OPTION_CASE` 63 550, `OPTION_DEFAULT` 6 289, `CATCH` 2 412;
+- `NEXT` 1 046 636, `TRUE` 301 738, `FALSE` 257 932,
+  `OPTION_CASE` 63 697, `OPTION_DEFAULT` 6 307, `CATCH` 2 412, `DEFER_EXECUTES` 5 943;
 - `ARGUMENT_CALL` 312 158, `RETURN_CALL` 82 255,
   `ASSIGNMENT_CALL` 99 108, `RECEIVER_CALL` 31 686;
 - `LEXICAL_NEXT` 0, `System`/`SystemPrimitive` 0,
@@ -274,7 +275,7 @@ return/assignment RHS. `RECEIVER_CALL` уже был структурным AST-
 `outer -[:RECEIVER_CALL]-> inner`, если receiver outer-вызова — inner call.
 Это syntax-level expression flow, не доказательство runtime alias.
 
-CFG теперь моделирует `do/catch`: явные `throw` и direct-call под non-optional `try` получают рёбра `CATCH` к входу catch-блоков (2 412 рёбер). `try?`/`try!` не считаются уходящими в catch. Нет type checker/macOS SDK, `defer`-семантика и точная Swift evaluation order пока не гарантированы;
+CFG теперь моделирует `do/catch`: явные `throw` и direct-call под non-optional `try` получают рёбра `CATCH` к входу catch-блоков (2 412 рёбер). `try?`/`try!` не считаются уходящими в catch. `defer`-блоки маршрутизируются через LIFO-цепочку `DEFER_EXECUTES` для normal/return/break/continue/fallthrough/throw выходов; `try/catch` получает `CATCH` из try-вызова и явного throw. Точная Swift evaluation order, async-actor semantics и type checking без SDK по-прежнему не гарантируются;
 `repeat while` пока приблизителен; вызовы внутри условий/итераторов не
 разворачиваются в отдельные CFG-события и остаются в `AST_CHILD`.
 Это существенно лучше лексического
@@ -302,7 +303,7 @@ node --expose-gc graph\static-extract\swift\buildCfgOverlay.mjs
 - обновляет Neo4j точечно, без полного переимпорта.
 
 `validate_catalog.py` после overlay: `ok: true`, `failures: []`,
-canonical 3 558 013 nodes / 12 115 393 relationships.
+canonical 3 558 013 nodes / 12 236 789 relationships.
 
 ## Value, callback и dataflow overlay
 
@@ -310,14 +311,15 @@ canonical 3 558 013 nodes / 12 115 393 relationships.
 
 | Связь | Кол-во | Что означает |
 |---|---:|---|
-| `READS_FROM` | 1 202 243 | ближайший исполняемый anchor (`Call`/`Assignment`/`Return`/`Branch`/`Loop`/`LocalBinding`/`Closure`) читает локальный `Parameter`/`LocalBinding` |
-| `CAPTURES_VALUE` | 123 807 | `CallbackFn` (closure) читает объявление из внешней lexical scope — захват |
-| `READS_PROPERTY` | 341 801 | чтение property текущего типа: имя без квалификатора или `self.name` |
+| `READS_FROM` | 1 202 305 | ближайший исполняемый anchor (`Call`/`Assignment`/`Return`/`Branch`/`Loop`/`LocalBinding`/`Closure`) читает локальный `Parameter`/`LocalBinding` |
+| `CAPTURES_VALUE` | 123 985 | `CallbackFn` (closure) читает объявление из внешней lexical scope — захват |
+| `READS_PROPERTY` | 448 507 | чтение property: текущий тип (`self.name` / bare) или receiver с синтаксически известным типом |
 | `ARGUMENT_BINDS_TO` | 506 999 | resolved `Call` связан с конкретным `Parameter` callee по позиции и external label |
 | `CALLBACK_PARAMETER` | 9 927 | trailing-closure аргумент связан с closure-параметром callee |
 | `CALLBACK_ARGUMENT` | 133 758 | `Call -[:CALLBACK_ARGUMENT]-> CallbackFn` по прямому `AST_CHILD` |
 | `INVOKES_CLOSURE` | 4 772 | прямой вызов локальной переменной, инициализированной closure |
 | `INVOKES_CALLBACK_PARAMETER` | 9 837 | прямой вызов параметра с function-типом |
+| `INVOKES_CALLBACK_PROPERTY` | 10 065 | прямой/optional вызов property с function-типом (`self.onTap?()`, `model.onTap?()`) |
 
 `ARGUMENT_BINDS_TO` строится консервативно: требуется совпадение числа
 аргументов и параметров, затем каждого label с `externalName` (для unlabeled —
@@ -331,10 +333,7 @@ canonical 3 558 013 nodes / 12 115 393 relationships.
 reads без type checker не угадываются. `CAPTURES_VALUE` — это пересечение
 чтения с границей closure: `CallbackFn -> внешний Parameter/LocalBinding`.
 
-`READS_PROPERTY` резолвит только члены **текущего типа** (собранные из его
-`property_declaration`, включая одноимённые `extension` в том же файле):
-неквалифицированное имя и `self.name`. Это не разрешение `otherObj.member` и
-не type-aware member lookup; такие чтения остаются `unknown`.
+`READS_PROPERTY` резолвит 341 885 чтений членов **текущего типа** (bare и `self.name`) и 106 622 чтений через receiver с синтаксически известным типом (`model.value`, где `model: Model`, `let x: Model` или инициализирован конструктором этого типа). Для cross-file используется `buildTypeMemberIndex.py`: 161 119 уникальных пар `(typeName, propertyName)` по 19 941 имени типа; 10 166 неоднозначных пар пропущены, а не угаданы. Это всё ещё не type-aware member lookup: `otherObj` без выводимого типа, generic-члены/ограничения и цепочки произвольной глубины остаются `unknown`.
 
 Call effects (await/try) записаны свойствами `callHasAwait` и `callTryKind`
 (`try`/`optional`/`force`): затронуто **19 143** Call-узла, из них await 1 290,
@@ -358,10 +357,10 @@ node --expose-gc graph\static-extract\swift\buildCfgOverlay.mjs --valueflow-only
 батчам. Эмиттер для будущих полных прогонов уже включает `valueflow.mjs`
 автоматически; call-binding слой пока является отдельным post-import pass.
 
-Оставшиеся честные пробелы: `defer` CFG, произвольный receiver/member resolution,
-type-aware overloads, generic/type signatures и runtime alias/indirect-call разрешение.
-Module/import graph, await/try Call effects и `try/catch` CATCH-рёбра уже
-реализованы. Это не подменяется именами методов.
+Оставшиеся честные пробелы: type-aware member/overload resolution, generic/type-argument связи,
+generic signatures, runtime alias и полный indirect-call resolution. Cross-file syntactic
+property reads и вызовы callback-свойств реализованы консервативно.
+Module/import graph, await/try effects, `try/catch`, `defer` CFG и syntactic receiver reads уже реализованы. Это не подменяется именами методов.
 
 ## Module/import graph
 
@@ -409,7 +408,7 @@ Neo4j-загрузка: `npm run graph:neo4j:macos:import` вызывает су
 после импорта в `telegram-macos`: 3 556 588 узлов (3 556 586 канонических + 2 служебных
 `GraphImportRun`/`ExtractionProvenance`) и 8 540 405 связей. После инкрементального
 CFG overlay — 9 635 053 канонические связи; после value/callback overlay —
-**12 115 393** (а с pattern-overlay текущего графа — 12 123 299 связей; узлов в графе — 3 559 305). Контрольный запрос по
+**12 236 789** (а с pattern-overlay текущего графа — 12 244 695 связей; узлов в графе — 3 559 305). Контрольный запрос по
 `updatePeers` находит 11 различных разрешённых callee'ов (15 вызовов), включая
 `Transaction.getPeer`, `Transaction.setStoryItemsInexactMaxId`,
 `TelegramUser.merge`, `updatePeersCustom` и `updatePeerPresences`.

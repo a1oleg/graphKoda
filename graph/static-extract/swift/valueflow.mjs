@@ -41,7 +41,22 @@ function typeDeclarationName(node) {
   return match?.[1] || null;
 }
 
-export function buildSwiftValueFlow({ file, tree }) {
+function simpleTypeName(text) {
+  const cleaned = String(text || '')
+    .replace(/:\s*/, '')
+    .replace(/@\w+(?:\([^)]*\))?\s*/g, '')
+    .replace(/\b(?:inout|borrowing|consuming|sendable)\b/g, '')
+    .trim();
+  const match = /^([A-Za-z_][A-Za-z0-9_]*)(?:<.*>)?[?!]?$/.exec(cleaned);
+  return match?.[1] || null;
+}
+
+function propertyAnnotationText(node) {
+  const annotation = node.namedChildren.find(child => child.type === 'type_annotation');
+  return annotation ? annotation.text.replace(/^[:\s]*/, '') : '';
+}
+
+export function buildSwiftValueFlow({ file, tree, typeMemberIndex = null }) {
   const edges = [];
   const edgeKeys = new Set();
 
@@ -67,10 +82,51 @@ export function buildSwiftValueFlow({ file, tree }) {
     }
   }
 
-  function addPropertyRead(env, name, propertyId) {
+  function addPropertyRead(env, name, propertyId, extra = {}) {
     add(env.anchor, propertyId, 'READS_PROPERTY', {
-      identifier: name, resolution: 'enclosing-type-member', anchorKind: env.anchorKind || 'expression',
+      identifier: name, resolution: 'enclosing-type-member',
+      anchorKind: env.anchorKind || 'expression', ...extra,
     });
+  }
+
+  function inferredExpressionType(node, env) {
+    if (!node) return null;
+    if (node.type === 'call_expression') {
+      const callee = node.namedChildren[0];
+      if (callee?.type === 'simple_identifier' && hasType(callee.text)) return callee.text;
+      if (callee?.type === 'navigation_expression') {
+        const suffix = callee.namedChildren.find(child => child.type === 'navigation_suffix');
+        const member = /^[.?!\s]*([A-Za-z_][A-Za-z0-9_]*)/.exec(suffix?.text || '')?.[1];
+        if (member && hasType(member)) return member;
+      }
+      return null;
+    }
+    if (node.type === 'navigation_expression') {
+      const target = node.namedChildren.find(child => child.type !== 'navigation_suffix');
+      const suffix = node.namedChildren.find(child => child.type === 'navigation_suffix');
+      const member = /^[.?!\s]*([A-Za-z_][A-Za-z0-9_]*)/.exec(suffix?.text || '')?.[1];
+      if (!member) return null;
+      if (target?.type === 'self_expression'
+        || (target?.type === 'simple_identifier' && target.text === 'self')) {
+        const propId = env.typeProperties?.get(member);
+        return propId ? propertyTypeName(propId) : null;
+      }
+      if (target?.type === 'simple_identifier') {
+        const binding = env.scope.lookup(target.text);
+        if (binding?.typeName) {
+          const propId = memberPropertyId(binding.typeName, member);
+          if (propId) return propertyTypeName(propId);
+        }
+      }
+      return null;
+    }
+    if (node.type === 'simple_identifier') {
+      const binding = env.scope.lookup(node.text);
+      if (binding?.typeName) return binding.typeName;
+      const propId = env.typeProperties?.get(node.text);
+      return propId ? propertyTypeName(propId) : null;
+    }
+    return null;
   }
 
   function visit(node, env) {
@@ -106,6 +162,17 @@ export function buildSwiftValueFlow({ file, tree }) {
         || (target?.type === 'simple_identifier' && target.text === 'self')) && suffix) {
         const member = /^[.?!\s]*([A-Za-z_][A-Za-z0-9_]*)/.exec(suffix.text)?.[1];
         if (member && env.typeProperties?.has(member)) addPropertyRead(env, member, env.typeProperties.get(member));
+      } else if (target?.type === 'simple_identifier' && suffix) {
+        const binding = env.scope.lookup(target.text);
+        const member = /^[.?!\s]*([A-Za-z_][A-Za-z0-9_]*)/.exec(suffix.text)?.[1];
+        if (binding?.typeName && member) {
+          const propertyId = memberPropertyId(binding.typeName, member);
+          if (propertyId) {
+            addPropertyRead(env, member, propertyId, {
+              resolution: 'receiver-syntactic-type', receiver: target.text, receiverType: binding.typeName,
+            });
+          }
+        }
       }
       visit(target, env);
       return;
@@ -124,12 +191,14 @@ export function buildSwiftValueFlow({ file, tree }) {
       const value = node.childForFieldName('value')
         || node.namedChildren.find(child => !['value_binding_pattern', 'pattern', 'type_annotation'].includes(child.type)
           && !names.includes(child.text));
+      const declaredType = simpleTypeName(propertyAnnotationText(node)) || inferredExpressionType(value, env);
       if (value) {
         visit(value, { ...env, anchor: ids[0] || env.anchor, anchorKind: 'local-binding-initializer' });
       }
       for (let index = 0; index < names.length; index += 1) {
         env.scope.set(names[index], {
           declId: ids[index], depth: env.closureStack.length, kind: 'local',
+          typeName: declaredType,
           closureId: names.length === 1 && ['lambda_literal', 'closure_expression'].includes(value?.type)
             ? stableIdFor(file, value) : null,
         });
@@ -165,6 +234,33 @@ export function buildSwiftValueFlow({ file, tree }) {
         } else if (binding?.callbackParameter && binding.declId) {
           add(callId, binding.declId, 'INVOKES_CALLBACK_PARAMETER', {
             calleeText: callee.text, resolution: 'callback-typed-parameter',
+          });
+        } else {
+          const propertyId = env.typeProperties?.get(callee.text);
+          if (propertyId && propertyIsCallback(propertyId)) {
+            add(callId, propertyId, 'INVOKES_CALLBACK_PROPERTY', {
+              calleeText: callee.text, resolution: 'enclosing-type-callback-property',
+            });
+          }
+        }
+      } else if (callee?.type === 'navigation_expression') {
+        const target = callee.namedChildren.find(child => child.type !== 'navigation_suffix');
+        const suffix = callee.namedChildren.find(child => child.type === 'navigation_suffix');
+        const member = /^[.?!\s]*([A-Za-z_][A-Za-z0-9_]*)/.exec(suffix?.text || '')?.[1];
+        let propertyId = null;
+        let receiverType = null;
+        if (member && (target?.type === 'self_expression'
+          || (target?.type === 'simple_identifier' && target.text === 'self'))) {
+          propertyId = env.typeProperties?.get(member) || null;
+        } else if (member && target?.type === 'simple_identifier') {
+          const binding = env.scope.lookup(target.text);
+          receiverType = binding?.typeName || null;
+          if (receiverType) propertyId = memberPropertyId(receiverType, member);
+        }
+        if (propertyId && propertyIsCallback(propertyId)) {
+          add(callId, propertyId, 'INVOKES_CALLBACK_PROPERTY', {
+            calleeText: member, resolution: 'property-function-type',
+            ...(receiverType ? { receiverType } : {}),
           });
         }
       }
@@ -238,6 +334,7 @@ export function buildSwiftValueFlow({ file, tree }) {
       scope.set(descriptor.name, {
         declId: stableIdFor(file, child), depth: 0, kind: 'parameter',
         callbackParameter: descriptor.typeText?.includes('->') || false,
+        typeName: simpleTypeName(descriptor.typeText),
       });
       parameterIndex += 1;
     }
@@ -255,6 +352,30 @@ export function buildSwiftValueFlow({ file, tree }) {
   // Syntactic member map: properties declared directly on a type (methods and
   // nested functions are excluded). Extensions merge with same-file type names.
   const typeMembers = new Map();
+  const typePropertyTypes = new Map();
+  const typePropertyCallbacks = new Map();
+  const externalTypeMembers = typeMemberIndex?.members || new Map();
+  const externalPropertyInfoById = typeMemberIndex?.byPropertyId || new Map();
+
+  function hasType(typeName) {
+    return typeMembers.has(typeName) || externalTypeMembers.has(typeName);
+  }
+
+  function memberPropertyId(typeName, memberName) {
+    const local = typeMembers.get(typeName);
+    if (local?.has(memberName)) return local.get(memberName);
+    return externalTypeMembers.get(typeName)?.get(memberName)?.id || null;
+  }
+
+  function propertyTypeName(propertyId) {
+    return typePropertyTypes.get(propertyId)
+      || externalPropertyInfoById.get(propertyId)?.typeName || null;
+  }
+
+  function propertyIsCallback(propertyId) {
+    return Boolean(typePropertyCallbacks.get(propertyId)
+      || externalPropertyInfoById.get(propertyId)?.isFunctionType);
+  }
   const all = [tree.rootNode];
   for (let index = 0; index < all.length; index += 1) {
     const node = all[index];
@@ -270,8 +391,12 @@ export function buildSwiftValueFlow({ file, tree }) {
         if (!typeMembers.has(ownerName)) typeMembers.set(ownerName, new Map());
         const names = bindingNames(node);
         const ids = names.map(name => stableIdFor(file, node, names.length > 1 ? `#property:${name}` : ''));
+        const memberType = simpleTypeName(propertyAnnotationText(node));
+        const isCallbackProperty = propertyAnnotationText(node).includes('->');
         for (let nameIndex = 0; nameIndex < names.length; nameIndex += 1) {
           typeMembers.get(ownerName).set(names[nameIndex], ids[nameIndex]);
+          if (memberType) typePropertyTypes.set(ids[nameIndex], memberType);
+          if (isCallbackProperty) typePropertyCallbacks.set(ids[nameIndex], true);
         }
       }
     }

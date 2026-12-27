@@ -383,6 +383,96 @@ test('resolves enclosing-type property reads on bare and self-qualified names', 
   assert.ok(reads(b.stableId, property.stableId));
 });
 
+test('routes normal and return exits through defer blocks in LIFO order', async () => {
+  const { entities, relationships } = await extract({
+    'Defer.swift': [
+      'func run(_ flag: Bool) -> Int {',
+      '    defer { cleanup() }',
+      '    work()',
+      '    if flag { return 1 }',
+      '    return 2',
+      '}',
+      '',
+    ].join('\n'),
+  });
+  const work = entities.find(entity => entity.props.swiftKind === 'Call' && entity.props.name === 'work');
+  const cleanup = entities.find(entity => entity.props.swiftKind === 'Call' && entity.props.name === 'cleanup');
+  const returns = entities.filter(entity => entity.props.swiftKind === 'Return');
+  const closure = entities.find(entity => entity.props.swiftKind === 'Closure');
+  assert.ok(work && cleanup && closure && returns.length === 2);
+  const defers = relationships.filter(edge => edge.type === 'DEFER_EXECUTES' && edge.toId === closure.stableId);
+  assert.equal(defers.length, 2);
+  assert.ok(work && cleanup);
+  assert.ok(returns.every(node => defers.some(edge => edge.fromId === node.stableId)));
+  assert.ok(relationships.some(edge => edge.type === 'NEXT' && edge.fromId === closure.stableId && edge.toId === cleanup.stableId));
+});
+
+test('routes a normal block exit through defer block', async () => {
+  const { entities, relationships } = await extract({
+    'DeferNormal.swift': [
+      'func run() {',
+      '    defer { cleanup() }',
+      '    work()',
+      '}',
+      '',
+    ].join('\n'),
+  });
+  const work = entities.find(entity => entity.props.swiftKind === 'Call' && entity.props.name === 'work');
+  const cleanup = entities.find(entity => entity.props.swiftKind === 'Call' && entity.props.name === 'cleanup');
+  const closure = entities.find(entity => entity.props.swiftKind === 'Closure');
+  assert.ok(work && cleanup && closure);
+  assert.ok(relationships.some(edge =>
+    edge.type === 'DEFER_EXECUTES' && edge.fromId === work.stableId && edge.toId === closure.stableId));
+  assert.ok(relationships.some(edge =>
+    edge.type === 'NEXT' && edge.fromId === closure.stableId && edge.toId === cleanup.stableId));
+});
+
+test('resolves a member read through a syntactic parameter type', async () => {
+  const { entities, relationships } = await extract({
+    'ReceiverRead.swift': [
+      'struct Model {',
+      '    var value: Int',
+      '}',
+      'func use(model: Model) -> Int {',
+      '    let a = model.value',
+      '    return a',
+      '}',
+      '',
+    ].join('\n'),
+  });
+  const property = entities.find(entity => entity.props.swiftKind === 'Property' && entity.props.name === 'value');
+  const a = entities.find(entity => entity.props.swiftKind === 'LocalBinding' && entity.props.name === 'a');
+  const model = entities.find(entity => entity.props.swiftKind === 'Parameter' && entity.props.name === 'model');
+  assert.ok(property && a && model);
+  const propertyRead = relationships.find(edge =>
+    edge.type === 'READS_PROPERTY' && edge.fromId === a.stableId && edge.toId === property.stableId);
+  assert.ok(propertyRead);
+  assert.equal(propertyRead.props.resolution, 'receiver-syntactic-type');
+  assert.equal(propertyRead.props.receiverType, 'Model');
+  assert.ok(relationships.some(edge =>
+    edge.type === 'READS_FROM' && edge.fromId === a.stableId && edge.toId === model.stableId));
+});
+
+test('links invocation of a callback-typed stored property', async () => {
+  const { entities, relationships } = await extract({
+    'CallbackProperty.swift': [
+      'class View {',
+      '    var onTap: (() -> Void)?',
+      '    func tap() {',
+      '        self.onTap?()',
+      '        onTap?()',
+      '    }',
+      '}',
+      '',
+    ].join('\n'),
+  });
+  const property = entities.find(entity => entity.props.swiftKind === 'Property' && entity.props.name === 'onTap');
+  const calls = entities.filter(entity => entity.props.swiftKind === 'Call' && entity.props.name.includes('onTap'));
+  assert.ok(property && calls.length === 2);
+  assert.ok(calls.every(call => relationships.some(edge =>
+    edge.type === 'INVOKES_CALLBACK_PROPERTY' && edge.fromId === call.stableId && edge.toId === property.stableId)));
+});
+
 function edgeOwner(relationships, entity, ownerId) {
   return relationships.some(edge => edge.type === 'ENCLOSED_BY' && edge.fromId === entity.stableId && edge.toId === ownerId);
 }

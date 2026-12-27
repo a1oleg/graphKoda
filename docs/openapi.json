@@ -1397,7 +1397,7 @@
         "x-api-area": "infrastructure",
         "operationId": "get_api_macos_extract_plan",
         "summary": "Describe macOS Swift extraction",
-        "description": "Returns the isolated macOS extractor plan: source checkout, data root, DuckDB/Parquet paths, Neo4j database telegram-macos, default scope and limits, persisted full-run summary and validation. The latest run covers 10,844 production Swift files (173,855,317 bytes); after incremental overlays the catalog has 3,558,013 canonical nodes and 12,115,393 canonical relationships, including 1,427 SwiftModule nodes and the module/import graph. Full emitter run took about 64m27s. Read-only; web graph assets are never involved.",
+        "description": "Returns the isolated macOS extractor plan: source checkout, data root, DuckDB/Parquet paths, Neo4j database telegram-macos, default scope and limits, persisted full-run summary and validation. The latest run covers 10,844 production Swift files (173,855,317 bytes); after incremental overlays the catalog has 3,558,013 canonical nodes and 12,236,789 canonical relationships, including 1,427 SwiftModule nodes, the module/import graph, defer-aware CFG, and a conservative cross-file type-member index. Full emitter run took about 64m27s. Read-only; web graph assets are never involved.",
         "responses": {
           "200": {
             "description": "Successful orchestrator response.",
@@ -1450,7 +1450,7 @@
         "x-api-area": "infrastructure",
         "operationId": "get_api_macos_extract_status",
         "summary": "Inspect macOS Swift extraction status",
-        "description": "Returns the active or last managed macOS extraction/import run, artifact existence and sizes, persisted Swift extraction summary, validation result and optional bounded log tail. Query tailLog includes the last 24 KB; tailLines selects the last 1..200 lines and implies tailLog. The verified catalog has 3,558,013 canonical nodes and 12,115,393 relationships after CFG + value/callback/effect + property-read + module-graph overlays; validation.json reports ok:true. Read-only.",
+        "description": "Returns the active or last managed macOS extraction/import run, artifact existence and sizes, persisted Swift extraction summary, validation result and optional bounded log tail. Query tailLog includes the last 24 KB; tailLines selects the last 1..200 lines and implies tailLog. The verified catalog has 3,558,013 canonical nodes and 12,236,789 relationships after CFG + value/callback/effect + property-read + module-graph overlays; validation.json reports ok:true. Read-only.",
         "parameters": [
           {
             "name": "tailLog",
@@ -1652,7 +1652,7 @@
         "x-api-area": "infrastructure",
         "operationId": "get_api_macos_neo4j_status",
         "summary": "Inspect isolated macOS Neo4j graph",
-        "description": "Reads the isolated database telegram-macos through the orchestrator Neo4j driver: online state, total node/relationship counts, ExtractionProvenance and the latest GraphImportRun. Current verified graph after CFG, value/callback/effect, property-read, module-graph, and composite-pattern overlays: 3,559,305 nodes and 12,123,299 relationships. The latest full catalog import measured 2352.1 s; incremental overlays are applied after import. The web database neo4j is neither queried nor modified.",
+        "description": "Reads the isolated database telegram-macos through the orchestrator Neo4j driver: online state, total node/relationship counts, ExtractionProvenance and the latest GraphImportRun. Current verified graph after CFG, value/callback/effect, property-read, module-graph, and composite-pattern overlays: 3,559,305 nodes and 12,244,695 relationships. The latest full catalog import measured 2352.1 s; incremental overlays are applied after import. The web database neo4j is neither queried nor modified.",
         "responses": {
           "200": {
             "description": "Successful orchestrator response.",

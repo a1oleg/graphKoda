@@ -38,10 +38,12 @@ function isTerminatingTransfer(node) {
     && ['return', 'throw', 'break', 'continue', 'fallthrough'].includes(firstWord(node));
 }
 
-function isDeferCall(node) {
-  return node?.type === 'call_expression'
-    && node.namedChildren[0]?.type === 'simple_identifier'
-    && node.namedChildren[0].text === 'defer';
+function deferLambdaNode(node) {
+  if (node?.type !== 'call_expression'
+    || node.namedChildren[0]?.type !== 'simple_identifier'
+    || node.namedChildren[0].text !== 'defer') return null;
+  const suffix = node.namedChildren.find(child => child.type === 'call_suffix');
+  return suffix?.namedChildren.find(child => child.type === 'lambda_literal') || null;
 }
 
 function firstCallUnder(node, file) {
@@ -141,7 +143,41 @@ export function buildSwiftCfg({ file, tree }) {
   }
 
   function emptyResult(normal = []) {
-    return { normal, breaks: [], continues: [], fallthrough: [] };
+    return { normal, breaks: [], continues: [], fallthrough: [], returns: [], throws: [] };
+  }
+  const deferredClosureResults = new Map();
+
+  function processDeferredClosure(lambdaNode, ctx) {
+    const closureId = stableIdFor(ctx.file, lambdaNode);
+    if (deferredClosureResults.has(closureId)) return deferredClosureResults.get(closureId);
+    const body = lambdaNode.namedChildren.find(child => child.type === 'statements') || null;
+    const result = body
+      ? processBlock(body, [{ id: closureId, type: 'NEXT' }], ctx)
+      : emptyResult([{ id: closureId, type: 'NEXT' }]);
+    deferredClosureResults.set(closureId, result);
+    return result;
+  }
+
+  function applyDefers(result, deferredLambdas, ctx) {
+    if (!deferredLambdas.length) return result;
+    const categories = ['normal', 'breaks', 'continues', 'fallthrough', 'returns', 'throws'];
+    const routed = { normal: [], breaks: [], continues: [], fallthrough: [], returns: [], throws: [] };
+    for (const category of categories) {
+      const exits = result[category] || [];
+      if (!exits.length) continue;
+      let nextExits = exits;
+      for (const lambdaNode of [...deferredLambdas].reverse()) {
+        const closureId = stableIdFor(ctx.file, lambdaNode);
+        for (const item of nextExits) {
+          add(item.id, closureId, 'DEFER_EXECUTES', { orderBasis: 'defer-lifo' });
+        }
+        // A defer body normally completes; its normal exits continue through
+        // the next deferred block (or to the original exit continuation).
+        nextExits = processDeferredClosure(lambdaNode, ctx).normal;
+      }
+      routed[category] = nextExits;
+    }
+    return routed;
   }
 
   function processBlock(statementsNode, incoming, ctx) {
@@ -150,17 +186,27 @@ export function buildSwiftCfg({ file, tree }) {
     const breaks = [];
     const continues = [];
     const fallthrough = [];
+    const returns = [];
+    const throws = [];
+    const deferredLambdas = [];
     const children = statementsNode.type === 'statements'
       ? statementsNode.namedChildren
       : statementsNode.namedChildren;
     for (const statement of children) {
+      const deferred = deferLambdaNode(statement);
+      if (deferred) {
+        deferredLambdas.push(deferred);
+        continue;
+      }
       const result = processStatement(statement, normal, ctx);
       normal = result.normal;
       breaks.push(...result.breaks);
       continues.push(...result.continues);
       fallthrough.push(...result.fallthrough);
+      returns.push(...(result.returns || []));
+      throws.push(...(result.throws || []));
     }
-    return { normal, breaks, continues, fallthrough };
+    return applyDefers({ normal, breaks, continues, fallthrough, returns, throws }, deferredLambdas, ctx);
   }
 
   function processElse(ifNode, elseNode, incoming, ctx) {
@@ -196,6 +242,8 @@ export function buildSwiftCfg({ file, tree }) {
       breaks: [...thenResult.breaks, ...elseResult.breaks],
       continues: [...thenResult.continues, ...elseResult.continues],
       fallthrough: [...thenResult.fallthrough, ...elseResult.fallthrough],
+      returns: [...(thenResult.returns || []), ...(elseResult.returns || [])],
+      throws: [...(thenResult.throws || []), ...(elseResult.throws || [])],
     };
   }
 
@@ -214,6 +262,8 @@ export function buildSwiftCfg({ file, tree }) {
       breaks: failure.breaks,
       continues: failure.continues,
       fallthrough: failure.fallthrough,
+      returns: failure.returns || [],
+      throws: failure.throws || [],
     };
   }
 
@@ -225,6 +275,8 @@ export function buildSwiftCfg({ file, tree }) {
     const breaks = [];
     const continues = [];
     const fallthrough = [];
+    const returns = [];
+    const throws = [];
     for (const arm of node.namedChildren.filter(child => child.type === 'switch_entry')) {
       const armId = stableIdFor(file, arm);
       const isDefault = /^\s*default\b/.test(arm.text);
@@ -239,8 +291,10 @@ export function buildSwiftCfg({ file, tree }) {
       normal.push(...result.breaks);
       continues.push(...result.continues);
       fallthrough.push(...result.fallthrough);
+      returns.push(...(result.returns || []));
+      throws.push(...(result.throws || []));
     }
-    return { normal, breaks, continues, fallthrough };
+    return { normal, breaks, continues, fallthrough, returns, throws };
   }
 
   function processLoop(node, incoming, ctx) {
@@ -261,6 +315,8 @@ export function buildSwiftCfg({ file, tree }) {
       breaks: [],
       continues: [],
       fallthrough: bodyResult.fallthrough,
+      returns: bodyResult.returns || [],
+      throws: bodyResult.throws || [],
     };
   }
 
@@ -275,6 +331,8 @@ export function buildSwiftCfg({ file, tree }) {
     const breaks = [...bodyResult.breaks];
     const continues = [...bodyResult.continues];
     const fallthrough = [...bodyResult.fallthrough];
+    const returns = [...(bodyResult.returns || [])];
+    const throws = [...(bodyResult.throws || [])];
     for (const catchBlock of catchBlocks) {
       const catchBody = direct(catchBlock, 'statements');
       const catchIncoming = [...throwing].map(id => ({ id, type: 'CATCH' }));
@@ -285,10 +343,13 @@ export function buildSwiftCfg({ file, tree }) {
       breaks.push(...result.breaks);
       continues.push(...result.continues);
       fallthrough.push(...result.fallthrough);
+      returns.push(...(result.returns || []));
+      throws.push(...(result.throws || []));
     }
     return {
       normal: mergeNormal(bodyResult, { normal: catchNormal }),
       breaks, continues, fallthrough,
+      returns, throws,
     };
   }
 
@@ -310,7 +371,11 @@ export function buildSwiftCfg({ file, tree }) {
       if (keyword === 'fallthrough') return { normal: [], breaks: [], continues: [], fallthrough: incoming };
       const id = stableIdFor(file, statement);
       connect(incoming, id);
-      return { normal: [], breaks: [], continues: [], fallthrough: [] };
+      return {
+        normal: [], breaks: [], continues: [], fallthrough: [],
+        returns: keyword === 'return' ? [{ id, type: 'RETURN' }] : [],
+        throws: keyword === 'throw' ? [{ id, type: 'THROW' }] : [],
+      };
     }
     if (DECLARATION_TYPES.has(statement.type)) {
       // Nested declarations are separate CFG roots. A local binding is not an
@@ -348,6 +413,7 @@ export function buildSwiftCfg({ file, tree }) {
   collectRoots(tree.rootNode);
 
   for (const root of roots) {
+    if (deferredClosureResults.has(root.rootId)) continue;
     const ctx = { file };
     const body = root.closure
       ? root.body.namedChildren.find(child => child.type === 'statements') || null

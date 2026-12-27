@@ -174,8 +174,9 @@ class PatternGraphTest(unittest.TestCase):
     def test_swift_first_extractor_structural_cfg_overlay_is_present(self):
         database = "telegram-macos"
         expected = {
-            "NEXT": 1048741, "TRUE": 301557, "FALSE": 257731,
-            "OPTION_CASE": 63550, "OPTION_DEFAULT": 6289, "CATCH": 2412,
+            "NEXT": 1046636, "TRUE": 301738, "FALSE": 257932,
+            "OPTION_CASE": 63697, "OPTION_DEFAULT": 6307, "CATCH": 2412,
+            "DEFER_EXECUTES": 5943,
             "ARGUMENT_CALL": 312158, "RETURN_CALL": 82255,
             "ASSIGNMENT_CALL": 99108, "RECEIVER_CALL": 31686,
         }
@@ -198,8 +199,9 @@ class PatternGraphTest(unittest.TestCase):
     def test_swift_value_capture_and_callback_layers_are_present(self):
         database = "telegram-macos"
         expected = {
-            "READS_FROM": 1202243, "CAPTURES_VALUE": 123807,
-            "READS_PROPERTY": 341801,
+            "READS_FROM": 1202305, "CAPTURES_VALUE": 123985,
+            "READS_PROPERTY": 448507,
+            "INVOKES_CALLBACK_PROPERTY": 10065,
             "ARGUMENT_BINDS_TO": 506999, "CALLBACK_ARGUMENT": 133758,
             "CALLBACK_PARAMETER": 9927,
             "INVOKES_CALLBACK_PARAMETER": 9837, "INVOKES_CLOSURE": 4772,
@@ -214,6 +216,14 @@ class PatternGraphTest(unittest.TestCase):
         self.assertGreater(self.rows(database, "MATCH (:Call)-[:INVOKES_CLOSURE]->(:CallbackFn) RETURN count(*) AS n")[0]["n"], 0)
         self.assertGreater(self.rows(database, "MATCH (:Call)-[:INVOKES_CALLBACK_PARAMETER]->(:Parameter) RETURN count(*) AS n")[0]["n"], 0)
         self.assertGreater(self.rows(database, "MATCH ()-[:READS_PROPERTY]->(:PropertyDeclaration) RETURN count(*) AS n")[0]["n"], 0)
+        self.assertGreater(self.rows(database, """
+          MATCH (:Call)-[:INVOKES_CALLBACK_PROPERTY]->(:PropertyDeclaration)
+          RETURN count(*) AS n
+        """)[0]["n"], 0)
+        self.assertGreater(self.rows(database, """
+          MATCH ()-[r:READS_PROPERTY]->() WHERE r.resolution = 'receiver-syntactic-type'
+          RETURN count(*) AS n
+        """)[0]["n"], 0)
         effects = self.rows(database, """
           MATCH (c:Call) WHERE c.callHasAwait = true OR c.callTryKind IS NOT NULL
           RETURN count(c) AS total,

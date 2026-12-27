@@ -18,6 +18,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOL_ROOT = path.resolve(HERE, '../../..');
 const DEFAULT_SOURCE = path.resolve(TOOL_ROOT, '..', 'telegram-macos');
 const DEFAULT_OUTPUT = path.resolve(TOOL_ROOT, '..', 'graphKoda-data', 'telegram-macos', 'logs', 'swift-cfg-overlay.jsonl');
+const DEFAULT_TYPE_MEMBER_INDEX = path.resolve(TOOL_ROOT, '..', 'graphKoda-data', 'telegram-macos', 'logs', 'swift-type-member-index.json');
 
 function option(argv, name, fallback) {
   const index = argv.indexOf(name);
@@ -30,6 +31,22 @@ const output = path.resolve(option(argv, '--output', DEFAULT_OUTPUT));
 const limit = Number(option(argv, '--limit-files', '0')) || null;
 const valueflowOnly = argv.includes('--valueflow-only');
 const cfgOnly = argv.includes('--cfg-only');
+const typeMemberIndexPath = path.resolve(option(argv, '--type-member-index', DEFAULT_TYPE_MEMBER_INDEX));
+let typeMemberIndex = null;
+if (fs.existsSync(typeMemberIndexPath)) {
+  const rawIndex = JSON.parse(fs.readFileSync(typeMemberIndexPath, 'utf8'));
+  const members = new Map();
+  const byPropertyId = new Map();
+  for (const [typeName, properties] of Object.entries(rawIndex.typeMembers || {})) {
+    const memberMap = new Map();
+    for (const [memberName, info] of Object.entries(properties || {})) {
+      memberMap.set(memberName, info);
+      byPropertyId.set(info.id, info);
+    }
+    members.set(typeName, memberMap);
+  }
+  typeMemberIndex = { members, byPropertyId };
+}
 const files = listSwiftFiles(sourceRoot, {
   includeTests: false, includeGenerated: false, subpaths: [], limitFiles: limit,
 });
@@ -48,8 +65,8 @@ try {
       const edges = cfgOnly
         ? buildSwiftCfg({ file, tree })
         : (valueflowOnly
-          ? buildSwiftValueFlow({ file, tree })
-          : [...buildSwiftCfg({ file, tree }), ...buildSwiftValueFlow({ file, tree })]);
+          ? buildSwiftValueFlow({ file, tree, typeMemberIndex })
+          : [...buildSwiftCfg({ file, tree }), ...buildSwiftValueFlow({ file, tree, typeMemberIndex })]);
       for (const edge of edges) {
         fs.writeSync(out, `${JSON.stringify(edge)}\n`);
         stats.edges += 1;

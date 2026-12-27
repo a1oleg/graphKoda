@@ -137,7 +137,7 @@ test('macOS Swift extraction and isolated Neo4j operations are documented with t
   const plan = document.paths['/api/macos/extract/plan'].get;
   assert.match(plan.summary, /macOS Swift extraction/i);
   assert.match(plan.description, /3,558,013/);
-  assert.match(plan.description, /12,115,393/);
+  assert.match(plan.description, /12,236,789/);
   assert.equal(plan.requestBody, undefined);
 
   const status = document.paths['/api/macos/extract/status'].get;
@@ -172,7 +172,7 @@ test('macOS Swift extraction and isolated Neo4j operations are documented with t
 
   const neo4jStatus = document.paths['/api/macos/neo4j/status'].get;
   assert.match(neo4jStatus.description, /3,559,305/);
-  assert.match(neo4jStatus.description, /12,123,299/);
+  assert.match(neo4jStatus.description, /12,244,695/);
   assert.equal(neo4jStatus.parameters, undefined);
 
   const gateway = buildApiRouteCatalog();
