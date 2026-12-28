@@ -255,6 +255,22 @@ closure содержит `conditional_contact_update`, `merge_user_snapshot`,
 `persist_user_record`; Swift-only — `reconcile_story_subscriptions` и
 `update_presence`; Jaccard 0.6. Mapping остаётся явной гипотезой, не proof.
 
+## Canonical Architecture Graph v0
+
+Следующий уровень — семь независимых проекций над Syntax Graph/commonProcess:
+`process`, `event`, `state`, `dependency`, `effect`, `contract`, `lifecycle`.
+Они объединяются в evidence-carrying `graphKoda.canonicalArchitecture.v0`
+(`graph/architecture-extract/architecture_extract.py`):
+
+- TS `updateUser`: 14 nodes / 13 edges; 4 state-узла (3 параметра + `users`),
+  3 dependency, 3 effect, event/process/contract/lifecycle по одному;
+- Swift `updatePeers`: 20 nodes / 19 edges; 3 state-параметра, 8 dependency,
+  5 effect (3 shared + story/presence), event/process/contract/lifecycle.
+
+v0 явно размечен как гипотезы/синтаксические проекции: UI/queue event,
+object lifecycle, behavioral contracts и Business Process Graph (actors,
+business objects, outcome) — следующий уровень, а не часть этого extractor'а.
+
 ## Extractor 1.5: композитные паттерны и алгоритмы в Neo4j
 
 Детерминированный Cypher-слой поверх уже размеченных примитивов графа.
