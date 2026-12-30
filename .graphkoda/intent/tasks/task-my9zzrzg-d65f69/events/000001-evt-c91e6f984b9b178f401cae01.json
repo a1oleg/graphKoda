@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "0.1",
+  "formatVersion": "1.0",
+  "id": "urn:graphkoda:graphKoda:intent:evt-c91e6f984b9b178f401cae01",
+  "eventId": "evt-c91e6f984b9b178f401cae01",
+  "taskId": "task-my9zzrzg-d65f69",
+  "kind": "USER_PROMPT",
+  "actor": {
+    "id": "user",
+    "kind": "HUMAN",
+    "displayName": "User"
+  },
+  "content": "теперь создай агента/плагин, запусти",
+  "contentHash": "3cc9930e8ceb4349d5097b420c95ffc76b98ad0d04b3a1aafd5afa93c38eb766",
+  "occurredAt": "2026-12-30T10:34:23.426Z",
+  "recordedAt": "2026-12-30T10:34:23.426Z",
+  "sessionRef": {
+    "providerId": "dsh",
+    "entityType": "session",
+    "externalId": "session-3fb87c16-6586-4dff-9c9b-90595355031a"
+  },
+  "idempotencyKey": "user-prompt-launch-graphkoda-plugin",
+  "provenance": "ASSERTED",
+  "sequence": 1
+}
