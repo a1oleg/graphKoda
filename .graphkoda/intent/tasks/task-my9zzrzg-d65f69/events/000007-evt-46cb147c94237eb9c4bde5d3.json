@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "0.1",
+  "formatVersion": "1.0",
+  "id": "urn:graphkoda:graphKoda:intent:evt-46cb147c94237eb9c4bde5d3",
+  "eventId": "evt-46cb147c94237eb9c4bde5d3",
+  "taskId": "task-my9zzrzg-d65f69",
+  "kind": "COMMIT_LINK",
+  "actor": {
+    "id": "agent",
+    "kind": "AGENT",
+    "displayName": "Agent"
+  },
+  "content": "Linked commit a3e8691 (IMPLEMENTS)",
+  "contentHash": "13ddd857043d2e3ba2e984d885258fed589a3a90ef0759eb7f6955b3dbce339e",
+  "occurredAt": "2026-12-30T10:50:32.564Z",
+  "recordedAt": "2026-12-30T10:50:32.564Z",
+  "commitOid": "a3e8691",
+  "provenance": "ASSERTED",
+  "sequence": 7
+}
