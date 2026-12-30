@@ -1,0 +1,216 @@
+"""
+GraphKoda Core Graph Contract
+Version: 0.1-draft
+
+This SDL defines the typed authoring payload and the canonical graph API
+contract. It does not, by itself, enforce graph-wide invariants. Those are
+implemented by deterministic validators, typically using Cypher against the
+single Neo4j graph.
+"""
+
+scalar JSON
+scalar DateTime
+
+"""
+Open identifiers are strings rather than GraphQL enums so independently
+versioned extensions can add namespaced layers, node kinds and edge kinds
+without requiring a breaking change to this schema.
+"""
+scalar GraphIdentifier
+
+enum ProvenanceKind {
+  INFERRED
+  ASSERTED
+  OBSERVED
+  VERIFIED
+}
+
+enum AnchorKind {
+  SYMBOL
+  STATEMENT
+  FILE
+  CONFIGURATION
+  TEST
+  RUNTIME_ENTITY
+}
+
+enum AssertionStatus {
+  DECLARED
+  EXTRACTED
+  VERIFIED
+  UNVERIFIED
+  CONTRADICTED
+  STALE
+}
+
+"""
+A source anchor identifies where an implementation element is represented.
+The stable identity of a semantic node is its id, not its line number.
+"""
+type SourceAnchor {
+  kind: AnchorKind!
+  repositoryPath: String!
+  language: String
+  symbol: String
+  localId: String
+  syntaxFingerprint: String
+}
+
+"""
+Every semantic entity is stored as a node in the one canonical graph.
+layer and kind are open identifiers; registered core values are documented
+in the Agent Instructions and the Layer Registry.
+"""
+type GraphNode {
+  id: ID!
+  layer: String!
+  kind: String!
+  name: String
+  properties: JSON
+  anchors: [SourceAnchor!]!
+  provenance: ProvenanceKind!
+  status: AssertionStatus!
+  schemaVersion: String!
+  createdAt: DateTime
+  updatedAt: DateTime
+}
+
+"""
+Every semantic relationship is stored as an edge in the same graph.
+from and to are IDs of GraphNode objects. Direction is significant.
+"""
+type GraphEdge {
+  id: ID!
+  layer: String!
+  kind: String!
+  from: GraphNode!
+  to: GraphNode!
+  properties: JSON
+  provenance: ProvenanceKind!
+  status: AssertionStatus!
+  schemaVersion: String!
+}
+
+type GraphSnapshot {
+  id: ID!
+  repository: String!
+  revision: String!
+  schemaVersion: String!
+  nodes: [GraphNode!]!
+  edges: [GraphEdge!]!
+  createdAt: DateTime
+}
+
+"""
+The marker payload is intentionally generic at the transport level.
+Layer-specific type and relationship constraints are checked against the
+registered layer definitions and validation rules.
+"""
+input SourceAnchorInput {
+  kind: AnchorKind!
+  repositoryPath: String!
+  language: String
+  symbol: String
+  localId: String
+  syntaxFingerprint: String
+}
+
+input GraphNodeDeclaration {
+  id: ID!
+  layer: String!
+  kind: String!
+  name: String
+  properties: JSON
+  anchors: [SourceAnchorInput!]!
+  provenance: ProvenanceKind = ASSERTED
+  schemaVersion: String!
+}
+
+input GraphEdgeDeclaration {
+  id: ID!
+  layer: String!
+  kind: String!
+  from: ID!
+  to: ID!
+  properties: JSON
+  provenance: ProvenanceKind = ASSERTED
+  schemaVersion: String!
+}
+
+input GraphKodaMarker {
+  schemaVersion: String!
+  nodes: [GraphNodeDeclaration!]!
+  edges: [GraphEdgeDeclaration!]!
+}
+
+"""
+Validation is a first-class operation. A resolver dispatches a named,
+versioned validation rule. The rule implementation may run one or more
+Cypher queries and/or invoke language-aware checks such as AST anchor
+resolution, compiler checks or test execution.
+"""
+enum ValidationSeverity {
+  INFO
+  WARNING
+  ERROR
+  FATAL
+}
+
+enum ValidationOutcome {
+  PASSED
+  FAILED
+  INCONCLUSIVE
+  SKIPPED
+}
+
+type ValidationIssue {
+  ruleId: String!
+  severity: ValidationSeverity!
+  outcome: ValidationOutcome!
+  message: String!
+  nodeIds: [ID!]!
+  edgeIds: [ID!]!
+  anchors: [SourceAnchor!]!
+  evidence: JSON
+  suggestedAction: String
+}
+
+type ValidationReport {
+  id: ID!
+  snapshotId: ID!
+  outcome: ValidationOutcome!
+  issues: [ValidationIssue!]!
+  startedAt: DateTime
+  completedAt: DateTime
+}
+
+input ValidationRequest {
+  snapshotId: ID!
+  ruleIds: [String!]
+  changedNodeIds: [ID!]
+  changedEdgeIds: [ID!]
+  fullValidation: Boolean = false
+}
+
+type Query {
+  node(id: ID!): GraphNode
+  nodes(layer: String, kind: String): [GraphNode!]!
+  edge(id: ID!): GraphEdge
+  edges(layer: String, kind: String): [GraphEdge!]!
+  snapshot(id: ID!): GraphSnapshot
+  validationReport(id: ID!): ValidationReport
+}
+
+type Mutation {
+  """
+  Ingests declarations after syntax extraction and anchor resolution.
+  Implementations must be idempotent for identical IDs and payloads.
+  Conflicting declarations must be reported, not silently overwritten.
+  """
+  ingestMarker(repository: String!, revision: String!, marker: GraphKodaMarker!): GraphSnapshot!
+
+  """
+  Runs registered deterministic validators against one graph snapshot.
+  """
+  validateGraph(request: ValidationRequest!): ValidationReport!
+}
