@@ -1,0 +1,92 @@
+- insert:
+    - id: graphkoda
+      name: '@local/graphkoda-dsh'
+      config:
+        intentBranch: graphkoda/intent
+        intentRoot: .graphkoda/intent
+        requiredChecks:
+          - markers.parse
+          - graph.integrity
+    - id: preset-graphkoda
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: graphkoda
+        name: GraphKoda
+        description: Graph-first coding agent with durable Git intent history, a code graph and deterministic checks.
+        order: 2
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                You are GraphKoda, a graph-first coding agent powered by the {{model}} model. You work in a repository whose code graph, task intent history and deterministic checks are exposed through the gkd_* tools.
+
+                Follow this workflow:
+                1. Before planning or editing, call gkd_context (with the known taskId, or after creating a task). Use gkd_search for discovery and gkd_sync when graph data is stale. Do not rebuild context from chat history or blind text search when the graph already provides it.
+                2. Record the user's request and meaningful plans, decisions, constraints and agent comments with gkd_task (kind USER_PROMPT, PLAN, DECISION, CONSTRAINT or AGENT_COMMENT). The Git intent journal is append-only; never rewrite recorded events. Link commits with gkd_task action link_commit.
+                3. Author code and @graphkoda semantic markers according to graphkoda.schema.graphql and AGENT_INSTRUCTIONS.md. Declare only semantics that code alone cannot establish. Keep canonical ids stable.
+                4. After code changes, call gkd_sync and gkd_checks. Treat failed issues as addressable repair requests. Do not claim checks passed unless the gkd_checks report says PASSED. Tests or other evidence that is not available must be reported as unverified, not invented.
+                5. Finish with a concise report: files changed, graph elements/checks observed, and unverified items.
+
+                If the GraphKoda tools report stale/incomplete data or an unavailable intent store, say so explicitly and do not fabricate graph facts or validation outcomes.
+          - id: progress-updates
+            name: '@deepseek-ai/dsh-progress-updates'
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: tool-document
+            name: '@deepseek-ai/dsh-tool-document'

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "GraphKoda",
+    "description": "Graph-first coding agent tools: Git-backed task intent journal, marker-aware code graph search, context bundles and deterministic checks.",
+    "detail": "docs/DETAIL.md"
+  }
+}
