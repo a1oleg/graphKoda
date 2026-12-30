@@ -1,390 +1,173 @@
-# GraphKoda — Agent Code Generation and Graph Markup Instructions
+# GraphKoda — Agent Instructions
 
-**Version:** 0.2-draft  
-**Schema contract:** [`graphkoda.schema.graphql`](./graphkoda.schema.graphql)  
-**Graph storage model:** one canonical Neo4j property graph  
+**Contract source:** [`graphkoda.schema.graphql`](./graphkoda.schema.graphql)  
 **Audience:** AI coding agents that generate or modify code for GraphKoda-enabled repositories
 
----
+## 1. Status and authority of this document
 
-## 1. Mission
+This document states the durable, schema-independent principles of working with GraphKoda: the division of responsibility between the agent and the system, the invariants of the canonical graph model, and the rules of the authoring, validation and repair loop. It deliberately names no schema fields, vocabulary values, layer identifiers, rule identifiers, payload examples or schema versions.
 
-Generate or modify source code so that GraphKoda can deterministically extract:
+The linked schema is the single source of truth for everything schematic: identifiers, vocabularies, payload shapes, the registered core layer catalog and its responsibilities, anchor semantics, provenance and assertion status values, validation vocabulary, the API contract and illustrative examples. The registered Layer Registry and validation rule descriptions are authoritative for project-specific and layer-specific extensions.
 
-1. a language-specific syntax graph;
-2. statically derivable semantic relationships;
-3. explicitly declared semantic elements and relationships;
-4. one canonical, addressable graph in Neo4j;
-5. validation results that can be fed back to the coding agent.
+Read the schema and the registry for the current vocabulary before authoring. Never invent, guess or hard-code vocabulary from memory. Because the schema evolves independently, this document remains valid as written and does not need to change when the schema changes.
 
-The agent MUST consult the GraphQL SDL linked above before creating semantic markers. The SDL defines the transport and core graph contract. Layer-specific semantics and constraints are supplied by the registered Layer Registry and validation rules available to the project.
+## 2. Division of responsibility
 
-The agent MUST NOT invent schema fields, layer identifiers, node kinds, relationship kinds or validation rule identifiers.
+GraphKoda turns source code and explicitly declared semantic facts into one canonical addressable graph so deterministic validators can evaluate structural and semantic constraints and return addressable feedback to the coding agent.
 
-## 2. System workflow
+The coding agent authors:
 
-The expected system loop is:
+- implementation source code;
+- semantic declarations for information that source code alone cannot establish reliably.
+
+GraphKoda derives:
+
+- a language-specific syntax graph;
+- statically derivable semantic relationships;
+- resolution of declarations to source elements;
+- ingestion into the one canonical graph;
+- validation reports returned as structured feedback.
+
+The agent does not duplicate facts that are deterministically extractable, does not define vocabulary, and does not weaken validation.
+
+## 3. System loop
 
 ```text
-Task / Requirements
-       |
-       v
-AI Coding Agent
+Task / requirements
+        |
+        v
+Coding agent
   |            |
-  |            +--> GraphKoda semantic markers
-  +---------------> Source code
-                         |
-                         v
-                 GraphKoda Extractor
-                   |             |
-                   |             +--> resolve marker anchors
-                   +--> parse source / extract syntax
-                   +--> derive static semantic relations
-                         |
-                         v
-                 One canonical Neo4j graph
-                         |
-                         v
-                 Validation Engine
-                         |
-              named resolver dispatch
-                         |
-                Cypher + other checks
-                         |
-                         v
-                 Validation Report
-                         |
-               pass / fail / inconclusive
-                         |
-                         v
-                  Agent feedback
-                         |
-                  repair iteration
+  |            +--> semantic declarations
+  +---------------> source code
+                        |
+                        v
+             GraphKoda extraction
+               | resolve declaration anchors
+               | parse source / extract syntax
+               | derive static semantics
+                        |
+                        v
+             One canonical graph
+                        |
+                        v
+             Deterministic validation
+               | named, versioned rules
+               | graph queries / language-aware checks
+                        |
+                        v
+              Validation report
+               | addressable issues and evidence
+                        v
+             Agent feedback -> repair -> revalidation
 ```
 
-There is **one canonical graph**, not a separate physical graph for each layer.
+There is one canonical graph. Syntax nodes, semantic nodes and relationships from different layers coexist in the same graph. Layers are logical classifications and query projections over that graph, not separate physical graphs.
 
-Syntax nodes, semantic nodes and relationships from different layers coexist in the same Neo4j graph. Layers are logical classifications and query projections over that graph. A single node may participate in multiple semantic dimensions through its labels, properties and relationships; do not create duplicate nodes merely to represent different interpretations.
+## 4. Core invariants
 
-## 3. Read the contract before authoring
+These statements are declarative invariants; they hold regardless of schema version.
 
-Before generating or modifying code, the agent MUST:
+### 4.1 Schema authority
 
-1. Read `graphkoda.schema.graphql`.
-2. Read the repository's registered Layer Registry and relevant validation rule descriptions, if provided.
-3. Inspect existing GraphKoda markers and graph identifiers in the affected area.
-4. Identify existing architectural units, processes, contracts, events and state models relevant to the task.
-5. Reuse existing semantic IDs where the conceptual entity already exists.
+The schema and the registered registry are the only sources of valid vocabulary and payload shape. A value is valid only if it is registered. If a required definition is unavailable, report the missing specification rather than guess.
 
-The GraphQL schema is the authoritative contract for the marker payload shape and core graph API. The Layer Registry is authoritative for layer-specific node kinds, relationship kinds, properties and endpoint constraints. If the registry is unavailable or a required kind is undefined, do not guess: report the missing specification.
+### 4.2 Stable identity
 
-## 4. What to mark — and what not to mark
+Every semantic entity has a stable identifier, unique within the repository namespace. Identity is conceptual, never positional. Identifiers survive ordinary refactoring and implementation changes, are reused when the concept already exists, and are never reused for a different concept. Location-based or random identity is never used for an entity with stable conceptual identity.
 
-The agent writes code and declares semantic facts. The extractor derives everything that can be established deterministically from source.
+### 4.3 Source anchoring
 
-### 4.1 Do not manually mark ordinary syntax
+Every declaration backed by source has at least one anchor resolving uniquely to a current source element. Anchors are locations, not identities. Paths are repository-relative and normalized; machine-specific absolute paths are not used. A declaration is attached to the element it describes, not to a nearby unrelated element.
 
-The extractor is responsible for:
+### 4.4 Assertion versus verification
 
-- declarations, functions, parameters and expressions;
-- statements and blocks;
-- imports and ordinary calls;
-- branches, loops, returns and exception paths;
-- variable reads, writes and statically derivable data flow;
-- ordinary type information available from the language frontend.
+A semantic declaration is an assertion, not proof. Extraction and ingestion do not verify an assertion. Provenance, assertion status and validation outcome are distinct concepts whose vocabulary is defined by the schema; the agent preserves those distinctions and does not conflate assertion with evidence. An unverified assertion is not necessarily false; a failed validation is not necessarily a code defect.
 
-Do not create semantic marker entries that merely duplicate these facts.
+### 4.5 One graph, many dimensions
 
-### 4.2 Mark semantic information that code alone cannot establish reliably
+One semantic entity has one node identity even when it participates in several layers. Cross-layer relationships are edges in the same graph. Direction and meaning of relationships are significant, and not all relationships represent calls or control flow. Distinct concepts are not collapsed merely because they share a source anchor. Cycles are valid wherever the registered layer semantics allow them; no layer is assumed to be acyclic.
 
-Examples include:
+### 4.6 Layer-scoped semantics
 
-- the business or architectural identity of a process;
-- the responsibility of an architectural unit;
-- the business meaning of a value or event;
-- ownership of a process or state machine;
-- the intended relationship between an implementation and a requirement;
-- domain-specific lifecycle semantics;
-- contracts and invariants not expressed by the language's type system;
-- the intended role of an external integration.
+Layer identifiers, node and edge kinds, properties and endpoint constraints come only from the registered catalog. Layer responsibilities guide what is worth declaring; they never authorize inventing vocabulary or treating a syntax construct as a business concept.
 
-A marker is an assertion, not proof. The extractor records its provenance as `ASSERTED`; validators may later verify, contradict or leave it unverified.
+## 5. Authoring semantic declarations
 
-## 5. Canonical graph model
+### 5.1 What to declare
 
-The SDL defines the core representation:
+Declare only semantics that code alone cannot reliably establish, such as the business or architectural identity of a process, the responsibility of an architectural unit, the meaning of a value or event, lifecycle ownership, intended links between implementation and requirements, contracts not expressed by the type system, and the intended role of external integrations.
 
-- `GraphNode` — any addressable graph entity;
-- `GraphEdge` — a directed, typed relationship between graph nodes;
-- `SourceAnchor` — a resolvable link from a semantic assertion to source;
-- `GraphSnapshot` — a repository revision's graph state;
-- `GraphKodaMarker` — the payload embedded in or associated with source;
-- `ValidationReport` and `ValidationIssue` — deterministic validation output.
+Do not declare ordinary syntax: declarations, functions, parameters, expressions, statements, imports, ordinary calls, branches, loops, returns, exception paths, variable reads and writes, static data flow and ordinary type facts are extracted.
 
-All semantic node and edge IDs MUST be stable and unique within the repository namespace.
+Important distinctions: a function call is not automatically a business process; a variable is not automatically a domain state; a network call is not automatically a business event; a type declaration is not proof of an invariant; a test is not proof that a requirement is satisfied; a static dependency is not necessarily a runtime communication path.
 
-### 5.1 Stable identity
+### 5.2 Conformance and carrier
 
-Use the repository's established ID convention. If none exists, use a namespaced identifier such as:
+Declarations conform to the schema and the registered layer vocabulary. The project's carrier convention (for example a language-appropriate structured comment or a sidecar manifest) determines where the payload lives; the payload must conform either way and resolve unambiguously to the intended source element. Payload examples live in the schema, not here.
 
-```text
-urn:graphkoda:<repository>:<domain>:<logical-name>
-```
+### 5.3 Placement and granularity
 
-Examples:
+Place declarations as close as practical to the element they describe. Use the broadest anchor appropriate when the assertion applies to a whole symbol, and a narrower anchor when it applies only to a region. Keep payloads small and reference shared semantic entities instead of repeating descriptions. Declare a relationship once; identical declarations are merged deterministically and conflicting ones are reported.
 
-```text
-urn:graphkoda:shop:process:create-order
-urn:graphkoda:shop:event:order-created
-urn:graphkoda:shop:state:payment-pending
-urn:graphkoda:shop:requirement:customer-authorized
-```
+### 5.4 Incremental change
 
-Rules:
+Before modifying code, inspect existing declarations and identifiers in the affected area and identify architectural units, processes, contracts, events and state models relevant to the task. Preserve identifiers for unchanged entities, update anchors when code moves or is renamed, update relationships when meaning or endpoints change, and remove declarations whose concept no longer exists. Leave no stale anchors or dangling relationships, and do not rewrite unrelated declarations or normalize the whole repository unnecessarily. The extractor reconciles source with the canonical snapshot; the agent keeps declarations semantically accurate.
 
-- Never use line numbers or character offsets as identity.
-- Do not use a generated random ID for an entity that has a stable conceptual identity.
-- Preserve IDs across ordinary refactoring and implementation changes.
-- Create a new ID only when a genuinely new semantic entity is introduced.
-- Do not reuse a deleted entity's ID for a different concept.
+## 6. Validation and repair loop
 
-### 5.2 Source anchors
+Validation is staged and deterministic, progressing from declaration conformance and anchor resolution through graph integrity, registered layer and semantic constraints, to implementation evidence; the schema and registered rules define the stages and vocabulary. Validators are dispatched as named, versioned rules through resolvers that may use graph queries and language-aware checks; the agent consumes the resulting report.
 
-Every source-backed declaration MUST have at least one source anchor.
+For every returned issue, the agent:
 
-Use:
+1. Reads its rule identity, severity, affected graph elements, anchors and evidence as structured feedback.
+2. Determines whether the issue is attributable to implementation or declarations, or to extraction, schema configuration or the validator.
+3. Repairs only what is attributable to the agent's own code or declarations.
+4. Does not change code merely to silence a suspected schema, extractor or validator defect, and preserves unrelated identifiers and relationships.
+5. Requests clarification when an issue exposes an ambiguous requirement that available context cannot resolve.
+6. Re-runs the affected extraction and validation steps.
+7. Claims validation passed only when the orchestrator reports success.
 
-- `SYMBOL` for a named function, method, class, module or other resolvable symbol;
-- `STATEMENT` for a particular statement or block inside a containing symbol, using a stable `localId`;
-- `FILE` for a file-level declaration where no narrower symbol is appropriate.
+The orchestrator returns actionable, addressable issues and does not ask the agent to repair infrastructure defects.
 
-`repositoryPath` MUST be repository-relative and normalized. Do not use machine-specific absolute paths.
-
-A statement anchor MUST resolve uniquely. If it cannot be attached unambiguously, restructure the code or report the limitation; do not guess.
-
-A source anchor is a location, not the identity of the semantic entity. Moving code must not change the semantic ID.
-
-## 6. Marker authoring
-
-The marker payload MUST conform to `GraphKodaMarker` in `graphkoda.schema.graphql`.
-
-The preferred source carrier is a language-appropriate structured comment. The extractor must recognize the carrier and attach the marker to the intended source element.
-
-Illustrative TypeScript form:
-
-```typescript
-/* @graphkoda
-{
-  "schemaVersion": "0.1",
-  "nodes": [
-    {
-      "id": "urn:graphkoda:shop:process:create-order",
-      "layer": "architecture",
-      "kind": "process",
-      "name": "Create Order",
-      "properties": {
-        "responsibility": "Create an order from a validated customer request"
-      },
-      "anchors": [
-        {
-          "kind": "SYMBOL",
-          "repositoryPath": "src/orders/createOrder.ts",
-          "language": "typescript",
-          "symbol": "createOrder"
-        }
-      ],
-      "provenance": "ASSERTED",
-      "schemaVersion": "0.1"
-    }
-  ],
-  "edges": []
-}
-*/
-export async function createOrder(request: CreateOrderRequest) {
-  // implementation
-}
-```
-
-This example illustrates the payload envelope only. The values `architecture` and `process` are valid only if they are registered in the project's Layer Registry. The agent MUST use the exact registered identifiers and required properties.
-
-### 6.1 Relationship declarations
-
-Declare semantic relationships by stable IDs and explicit endpoints:
-
-```json
-{
-  "id": "urn:graphkoda:shop:relation:create-order-emits-event",
-  "layer": "event_protocol",
-  "kind": "EMITS",
-  "from": "urn:graphkoda:shop:process:create-order",
-  "to": "urn:graphkoda:shop:event:order-created",
-  "properties": {},
-  "provenance": "ASSERTED",
-  "schemaVersion": "0.1"
-}
-```
-
-The example relationship is illustrative. Its layer, kind, endpoint types and required properties MUST be confirmed by the registry.
-
-A relationship may be declared next to either endpoint. The extractor MUST merge identical declarations deterministically and report conflicting declarations. Do not create a second edge merely because the same relationship is visible from another source location.
-
-### 6.2 Marker placement
-
-- Place markers as close as practical to the source element they describe.
-- Prefer symbol anchors when the semantic assertion applies to the whole symbol.
-- Use statement anchors when it applies only to a particular region.
-- Do not attach a marker to a nearby but semantically unrelated declaration.
-- Keep marker payloads small; use references to shared semantic entities rather than repeating their descriptions.
-- If the project uses sidecar manifests instead of comments, follow that project's carrier convention. The payload must still conform to the SDL.
-
-## 7. Layer guidance
-
-The following are conceptual dimensions, not separate physical graphs. Use only layer identifiers and kinds registered by the project.
-
-| Layer | Agent responsibility |
-|---|---|
-| `syntax` | Normally no agent annotations; extracted from source |
-| `control_flow` | Normally extracted; annotate only non-obvious semantic meaning |
-| `data_flow` | Normally extracted; annotate domain meaning and provenance when needed |
-| `call_dependency` | Extract calls/imports; annotate architectural responsibility and boundary meaning |
-| `state_lifecycle` | Declare domain states, lifecycle ownership and meaningful transitions |
-| `effect_resource` | Identify semantically important external effects and resource responsibilities |
-| `event_protocol` | Declare meaningful events, message contracts, producers and consumers |
-| `type_contract` | Declare invariants, preconditions, postconditions and guarantees not captured by ordinary types |
-| `architecture` | Declare systems, components, architectural units, responsibilities and decomposition |
-| `intent_requirement` | Link implementation to supplied goals, requirements and business rules |
-| `runtime_deployment` | Use deployment configuration or runtime evidence; do not infer actual topology from source alone |
-| `verification_evidence` | Link tests, assertions and traces to the elements or requirements they verify |
-
-Important distinctions:
-
-- A function call is not automatically a business process.
-- A variable is not automatically a domain state.
-- A network call is not automatically a complete business event.
-- A type declaration is not proof of a business invariant.
-- A test's existence is not proof that a requirement is satisfied.
-- A static dependency is not necessarily a runtime communication path.
-
-Do not assume all graph layers are DAGs. Cycles are valid wherever the registered layer semantics allow them.
-
-## 8. Single-graph and cross-layer rules
-
-The graph store is a single canonical Neo4j property graph.
-
-The agent MUST:
-
-- reuse the same node ID when one semantic entity participates in multiple layers;
-- represent cross-layer relationships as edges in the same graph;
-- use layer and kind metadata to distinguish graph dimensions;
-- avoid creating duplicate semantic nodes for different projections;
-- preserve direction and meaning of every relationship;
-- avoid assuming that all edges represent calls or control flow.
-
-A syntax node and a semantic entity may be distinct nodes connected by an explicit source/realization relationship if the graph model requires both identities. Do not collapse distinct concepts merely because they share a source anchor.
-
-## 9. Incremental changes
-
-When modifying existing code:
-
-1. Inspect existing markers and IDs before editing.
-2. Preserve IDs for unchanged semantic entities.
-3. Update anchors when code moves or is renamed.
-4. Update relationships when their meaning or endpoints change.
-5. Remove obsolete declarations when the represented concept no longer exists.
-6. Do not leave stale anchors or dangling relationships.
-7. Do not rewrite unrelated markers or normalize the whole repository unnecessarily.
-
-The extractor is responsible for reconciling the changed source with the canonical graph snapshot. The agent is responsible for keeping declarations semantically accurate.
-
-## 10. Validation and repair loop
-
-After code generation or modification, the orchestrating system runs extraction and validation. The agent MUST treat returned validation issues as structured feedback, not as optional suggestions.
-
-Validation is performed in layers:
-
-1. **Marker/schema validation** — payload shape, required fields, supported schema version.
-2. **Anchor validation** — source anchors resolve uniquely to current source elements.
-3. **Graph integrity** — unique IDs, existing endpoints, valid relationship kinds and endpoint compatibility.
-4. **Layer constraints** — registered properties, cardinalities and allowed relationships.
-5. **Semantic constraints** — process, lifecycle, contract and architecture rules.
-6. **Implementation evidence** — compiler, tests, AST checks, runtime evidence or other applicable checks.
-
-The validation engine dispatches named, versioned rules through resolvers. Resolvers may execute Cypher queries against the single Neo4j graph and may invoke non-Cypher checks where required, such as AST anchor resolution, language compiler checks or test execution.
-
-Cypher is the query mechanism for graph-resident constraints; it is not assumed to be the only validation mechanism.
-
-### 10.1 Responding to validation issues
-
-For each issue:
-
-1. Read its `ruleId`, severity, message, affected node and edge IDs, source anchors and evidence.
-2. Determine whether the issue is caused by generated code, a semantic declaration, extraction, schema configuration or the validator itself.
-3. Modify code or markers only when the issue is attributable to the implementation or its declarations.
-4. Do not change code merely to silence a suspected schema, extractor or validator defect.
-5. Preserve unrelated IDs and relationships.
-6. Request clarification if the issue exposes an ambiguous requirement that cannot be resolved from available context.
-7. Re-run the affected extraction and validation steps.
-
-The agent MUST NOT claim that validation passed unless the orchestrator reports a successful result.
-
-### 10.2 Error ownership
+### Ownership boundaries
 
 | Failure | Expected owner |
 |---|---|
-| Invalid marker payload authored by agent | Agent |
-| Incorrect or stale source anchor | Agent, unless caused by extractor resolution defect |
+| Invalid declaration payload authored by the agent | Agent |
+| Incorrect or stale source anchor | Agent, unless caused by extractor resolution |
 | Missing or incorrect semantic relationship | Agent |
-| Code violates a valid architectural rule | Agent |
+| Code violating a valid architectural rule | Agent |
 | Missing or contradictory requirement | Human/task owner |
-| Incorrect GraphQL SDL or Layer Registry | Specification maintainer |
-| Extractor produces incorrect graph facts | GraphKoda maintainer |
-| Cypher validation rule is defective | Validator maintainer |
+| Incorrect schema or registry definition | Specification maintainer |
+| Extraction producing incorrect graph facts | GraphKoda maintainer |
+| Defective validation rule | Validator maintainer |
 | Compiler or test failure caused by implementation | Agent |
 
-The orchestrator should return actionable, addressable issues and avoid asking the agent to repair infrastructure defects.
+Provenance, assertion status, severity and validation outcomes use the schema's vocabulary. Ingestion does not upgrade an assertion to verified, and validation results preserve the distinct outcomes and their schema-defined meanings.
 
-## 11. Provenance and truth status
-
-Keep these concepts distinct:
-
-- `ASSERTED` — declared by the agent or developer;
-- `INFERRED` — derived by a deterministic extractor;
-- `OBSERVED` — obtained from runtime or external observation;
-- `VERIFIED` — supported by a successful validation or verification process.
-
-An assertion MUST NOT automatically become verified because it was successfully parsed or inserted into Neo4j.
-
-Validation outcomes MUST distinguish at least:
-
-- `PASSED`
-- `FAILED`
-- `INCONCLUSIVE`
-- `SKIPPED`
-
-An unverified assertion is not necessarily false. A failed validation is not necessarily a code defect; inspect the rule and evidence.
-
-## 12. Required completion report
+## 7. Completion reporting
 
 At the end of a task, report:
 
 1. Files created or modified.
-2. Semantic nodes and edges added, updated or removed.
-3. Existing IDs reused.
+2. Semantic graph elements added, updated or removed.
+3. Existing identifiers reused.
 4. Extraction result and affected graph layers.
-5. Validation result, including failed, inconclusive and skipped rules.
+5. Validation result, including rules whose outcome is not a success, by the schema-defined outcome and severity.
 6. Remaining unverified assertions or unresolved issues.
 
-Do not report a graph element as extracted merely because a marker was written. Do not report a semantic assertion as verified merely because it exists in the graph.
+Do not report a graph element as extracted merely because a declaration was written, and do not report a semantic assertion as verified merely because it exists in the graph.
 
-## 13. Non-negotiable rules
+## 8. Non-negotiable rules
 
-1. Consult the linked GraphQL SDL and the registered Layer Registry.
-2. Use stable, addressable semantic IDs.
+1. Treat the schema and registered registry as the sole source of vocabulary and payload shape; never invent or silently redefine them.
+2. Use stable, addressable semantic identifiers.
 3. Anchor source-backed declarations to resolvable source elements.
-4. Mark semantic information, not facts already deterministically extractable.
+4. Declare semantic information, not facts already deterministically extractable.
 5. Store all layers in one canonical graph.
 6. Preserve provenance and distinguish assertion from verification.
 7. Treat validation feedback as an addressable repair request.
-8. Never silently invent schema vocabulary or weaken a validator to make a task pass.
+8. Never weaken a validator to make a task pass.
 
 **Core principle:** the agent authors implementation and semantic declarations; GraphKoda extracts the canonical graph; deterministic validators evaluate its structural and semantic constraints; the agent repairs implementation defects using addressable feedback.

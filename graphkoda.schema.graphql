@@ -2,8 +2,17 @@
 GraphKoda Core Graph Contract
 Version: 0.1-draft
 
-This SDL defines the typed authoring payload and the canonical graph API
-contract. It does not, by itself, enforce graph-wide invariants. Those are
+This SDL is the single source of truth for the GraphKoda transport and core
+graph API contract: payload shapes, identifiers, vocabularies, anchor kinds,
+provenance and assertion status values, validation vocabulary, registered
+core layer identifiers and illustrative examples.
+
+The agent-facing principles live in AGENT_INSTRUCTIONS.md (and its
+translations). Those documents are intentionally schema-independent and refer
+to this schema for all schema-specific vocabulary; this schema may evolve
+without requiring changes to those principles.
+
+This SDL does not, by itself, enforce graph-wide invariants. Those are
 implemented by deterministic validators, typically using Cypher against the
 single Neo4j graph.
 """
@@ -15,37 +24,80 @@ scalar DateTime
 Open identifiers are strings rather than GraphQL enums so independently
 versioned extensions can add namespaced layers, node kinds and edge kinds
 without requiring a breaking change to this schema.
+
+Registered core layer identifiers and their agent responsibilities:
+
+- `syntax`: normally no agent annotations; extracted from source.
+- `control_flow`: normally extracted; annotate only non-obvious semantic meaning.
+- `data_flow`: normally extracted; annotate domain meaning and provenance when needed.
+- `call_dependency`: extract calls and imports; annotate architectural responsibility and boundary meaning.
+- `state_lifecycle`: declare domain states, lifecycle ownership and meaningful transitions.
+- `effect_resource`: identify semantically important external effects and resource responsibilities.
+- `event_protocol`: declare meaningful events, message contracts, producers and consumers.
+- `type_contract`: declare invariants, preconditions, postconditions and guarantees not captured by ordinary types.
+- `architecture`: declare systems, components, architectural units, responsibilities and decomposition.
+- `intent_requirement`: link implementation to supplied goals, requirements and business rules.
+- `runtime_deployment`: use deployment configuration or runtime evidence; do not infer actual topology from source alone.
+- `verification_evidence`: link tests, assertions and traces to the elements or requirements they verify.
+
+Layers are logical classifications and query projections over the one canonical
+graph; they are not separate physical graphs. Node and edge kinds for a layer
+are defined by the registered Layer Registry and validation rules.
 """
 scalar GraphIdentifier
 
 enum ProvenanceKind {
-  INFERRED
+  "Declared by an agent or developer; an assertion, not proof."
   ASSERTED
+  "Derived by a deterministic extractor."
+  INFERRED
+  "Obtained from runtime or external observation."
   OBSERVED
+  "Supported by a successful validation or verification process."
   VERIFIED
 }
 
 enum AnchorKind {
+  "A named, resolvable symbol such as a function, method, class or module."
   SYMBOL
+  "A particular statement or block inside a containing symbol, identified by a stable local identifier."
   STATEMENT
+  "A file-level declaration where no narrower symbol is appropriate."
   FILE
+  "A configuration element or file."
   CONFIGURATION
+  "A test or test element."
   TEST
+  "A runtime entity identified from execution or observation."
   RUNTIME_ENTITY
 }
 
 enum AssertionStatus {
+  "Declared but not yet extracted or verified."
   DECLARED
+  "Extracted from source by a deterministic process."
   EXTRACTED
+  "Supported by validation or verification evidence."
   VERIFIED
+  "Not yet verified."
   UNVERIFIED
+  "Contradicted by validation evidence."
   CONTRADICTED
+  "No longer matches current source or declarations."
   STALE
 }
 
 """
 A source anchor identifies where an implementation element is represented.
 The stable identity of a semantic node is its id, not its line number.
+
+repositoryPath must be repository-relative and normalized; machine-specific
+absolute paths are not allowed. A statement anchor must resolve uniquely; if
+it cannot be attached unambiguously, restructure the code or report the
+limitation rather than guessing.
+
+A source anchor is a location, not the identity of the semantic entity; moving
+code must not change the semantic id.
 """
 type SourceAnchor {
   kind: AnchorKind!
@@ -59,7 +111,27 @@ type SourceAnchor {
 """
 Every semantic entity is stored as a node in the one canonical graph.
 layer and kind are open identifiers; registered core values are documented
-in the Agent Instructions and the Layer Registry.
+in this schema and in the Layer Registry.
+
+Identity rules:
+- The id must be stable and unique within the repository namespace.
+- Never use line numbers or character offsets as identity.
+- Do not use a generated random id for an entity with a stable conceptual
+  identity.
+- Preserve ids across ordinary refactoring and implementation changes.
+- Create a new id only when a genuinely new semantic entity is introduced.
+- Do not reuse a deleted entity's id for a different concept.
+- If no repository ID convention exists, use a namespaced identifier such as
+  urn:graphkoda:<repository>:<domain>:<logical-name>, for example
+  urn:graphkoda:shop:process:create-order,
+  urn:graphkoda:shop:event:order-created,
+  urn:graphkoda:shop:state:payment-pending,
+  urn:graphkoda:shop:requirement:customer-authorized.
+
+A syntax node and a semantic entity may be distinct nodes connected by an
+explicit source/realization relationship if the graph model requires both
+identities. Do not collapse distinct concepts merely because they share a
+source anchor.
 """
 type GraphNode {
   id: ID!
@@ -78,6 +150,12 @@ type GraphNode {
 """
 Every semantic relationship is stored as an edge in the same graph.
 from and to are IDs of GraphNode objects. Direction is significant.
+
+A relationship may be declared next to either endpoint. The extractor must
+merge identical declarations deterministically and report conflicting
+declarations. Do not create a second edge merely because the same relationship
+is visible from another source location. Avoid assuming that all edges
+represent calls or control flow.
 """
 type GraphEdge {
   id: ID!
@@ -101,11 +179,6 @@ type GraphSnapshot {
   createdAt: DateTime
 }
 
-"""
-The marker payload is intentionally generic at the transport level.
-Layer-specific type and relationship constraints are checked against the
-registered layer definitions and validation rules.
-"""
 input SourceAnchorInput {
   kind: AnchorKind!
   repositoryPath: String!
@@ -126,6 +199,78 @@ input GraphNodeDeclaration {
   schemaVersion: String!
 }
 
+"""
+The marker payload is intentionally generic at the transport level.
+Layer-specific type and relationship constraints are checked against the
+registered layer definitions and validation rules.
+
+A marker is an assertion, not proof. The extractor records its provenance as
+ASSERTED; validators may later verify, contradict or leave it unverified.
+
+The preferred source carrier is a language-appropriate structured comment.
+The extractor must recognize the carrier and attach the marker to the intended
+source element. If the project uses sidecar manifests instead of comments,
+follow that project's carrier convention; the payload must still conform to
+this schema.
+
+Illustrative payload (values such as layer and kind are valid only if they
+are registered in the project's Layer Registry; use the exact registered
+identifiers and required properties):
+
+{
+  "schemaVersion": "0.1",
+  "nodes": [
+    {
+      "id": "urn:graphkoda:shop:process:create-order",
+      "layer": "architecture",
+      "kind": "process",
+      "name": "Create Order",
+      "properties": {
+        "responsibility": "Create an order from a validated customer request"
+      },
+      "anchors": [
+        {
+          "kind": "SYMBOL",
+          "repositoryPath": "src/orders/createOrder.ts",
+          "language": "typescript",
+          "symbol": "createOrder"
+        }
+      ],
+      "provenance": "ASSERTED",
+      "schemaVersion": "0.1"
+    }
+  ],
+  "edges": []
+}
+
+Place markers as close as practical to the source element they describe.
+Prefer symbol anchors when the semantic assertion applies to the whole symbol,
+and statement anchors when it applies only to a particular region. Do not
+attach a marker to a nearby but semantically unrelated declaration. Keep
+marker payloads small; reference shared semantic entities rather than
+repeating their descriptions.
+"""
+input GraphKodaMarker {
+  schemaVersion: String!
+  nodes: [GraphNodeDeclaration!]!
+  edges: [GraphEdgeDeclaration!]!
+}
+
+"""
+Illustrative relationship declaration (its layer, kind, endpoint types and
+required properties must be confirmed by the Layer Registry):
+
+{
+  "id": "urn:graphkoda:shop:relation:create-order-emits-event",
+  "layer": "event_protocol",
+  "kind": "EMITS",
+  "from": "urn:graphkoda:shop:process:create-order",
+  "to": "urn:graphkoda:shop:event:order-created",
+  "properties": {},
+  "provenance": "ASSERTED",
+  "schemaVersion": "0.1"
+}
+"""
 input GraphEdgeDeclaration {
   id: ID!
   layer: String!
@@ -137,18 +282,6 @@ input GraphEdgeDeclaration {
   schemaVersion: String!
 }
 
-input GraphKodaMarker {
-  schemaVersion: String!
-  nodes: [GraphNodeDeclaration!]!
-  edges: [GraphEdgeDeclaration!]!
-}
-
-"""
-Validation is a first-class operation. A resolver dispatches a named,
-versioned validation rule. The rule implementation may run one or more
-Cypher queries and/or invoke language-aware checks such as AST anchor
-resolution, compiler checks or test execution.
-"""
 enum ValidationSeverity {
   INFO
   WARNING
@@ -157,9 +290,13 @@ enum ValidationSeverity {
 }
 
 enum ValidationOutcome {
+  "The validation condition succeeded."
   PASSED
+  "The validation condition failed."
   FAILED
+  "Evidence was insufficient to decide."
   INCONCLUSIVE
+  "The rule was not run or is not applicable."
   SKIPPED
 }
 
@@ -175,6 +312,28 @@ type ValidationIssue {
   suggestedAction: String
 }
 
+"""
+Validation is a first-class operation. A resolver dispatches a named,
+versioned validation rule. The rule implementation may run one or more
+Cypher queries and/or invoke language-aware checks such as AST anchor
+resolution, compiler checks or test execution.
+
+After code generation or modification, validation is performed in layers:
+1. Marker/schema validation: payload shape, required fields, supported
+   schema version.
+2. Anchor validation: source anchors resolve uniquely to current source
+   elements.
+3. Graph integrity: unique IDs, existing endpoints, valid relationship kinds
+   and endpoint compatibility.
+4. Layer constraints: registered properties, cardinalities and allowed
+   relationships.
+5. Semantic constraints: process, lifecycle, contract and architecture rules.
+6. Implementation evidence: compiler, tests, AST checks, runtime evidence or
+   other applicable checks.
+
+Cypher is the query mechanism for graph-resident constraints; it is not
+assumed to be the only validation mechanism.
+"""
 type ValidationReport {
   id: ID!
   snapshotId: ID!
@@ -211,6 +370,11 @@ type Mutation {
 
   """
   Runs registered deterministic validators against one graph snapshot.
+
+  The engine dispatches named, versioned rules through resolvers. Resolvers may
+  execute Cypher queries against the single Neo4j graph and may invoke
+  non-Cypher checks where required. See ValidationReport for the staged
+  validation model.
   """
   validateGraph(request: ValidationRequest!): ValidationReport!
 }
