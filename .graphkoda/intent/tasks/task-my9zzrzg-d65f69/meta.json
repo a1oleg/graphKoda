@@ -6,10 +6,10 @@
   "projectId": "graphKoda",
   "title": "Create and launch GraphKoda DSH agent plugin",
   "description": "Build and install the DSH Host plugin and GraphKoda agent preset, verify tools on this repository.",
-  "state": "OPEN",
+  "state": "DONE",
   "relations": [],
   "externalRefs": [],
   "createdAt": "2026-12-30T10:34:20.967Z",
-  "updatedAt": "2026-12-30T10:34:20.967Z",
+  "updatedAt": "2026-12-30T10:36:48.267Z",
   "readme": "Append-only intent journal. Events live in events/ and are immutable."
 }
