@@ -740,6 +740,166 @@ type GitChangeSet {
 }
 
 # ---------------------------------------------------------------------------
+# Intent Store: descriptive intent API and technical Git journal handles
+# ---------------------------------------------------------------------------
+
+enum IntentWriteStatus {
+  APPLIED
+  IDEMPOTENT_REPLAY
+  CONFLICT
+  REJECTED
+}
+
+enum IntentSyncDirection {
+  PULL
+  PUSH
+  BIDIRECTIONAL
+}
+
+enum IntentSyncStatus {
+  UP_TO_DATE
+  APPLIED
+  CONFLICT
+  FAILED
+}
+
+"""
+Describes where and how durable task intent is stored for a project. This is
+the descriptive handle used by the agent and integrations to discover the
+configured Intent Store, its provider, Git branch/ref, format version and
+writability. The default strategy is an append-only Git journal on a
+dedicated branch (not the code branch); providers may substitute another
+store without changing the Task/IntentEvent contract.
+"""
+type IntentStoreDescriptor {
+  projectId: ID!
+  providerId: ID!
+  kind: ProviderKind!
+  "Configured carrier, e.g. GIT_BRANCH or an external store."
+  strategy: String!
+  repository: GitRepository
+  branch: String
+  ref: String
+  "Repository-relative root of the intent journal files, e.g. .graphkoda/intent."
+  rootPath: String
+  formatVersion: String
+  headCommit: GitCommit
+  eventCount: Int
+  writable: Boolean!
+  health: ProviderHealth!
+  capabilities: [ProviderCapability!]!
+}
+
+"""
+One immutable entry of the Git intent journal. event is the semantic record;
+entryId/path/blobOid/commit give the exact Git provenance needed for audit,
+rebuild or conflict resolution. sequence is the per-task append sequence and
+previousEntryId links the journal chain.
+"""
+type GitIntentEntry {
+  id: ID!
+  event: IntentEvent!
+  commit: GitCommit!
+  path: String!
+  blobOid: String!
+  sequence: Int!
+  contentHash: String!
+  previousEntryId: ID
+}
+
+type GitIntentJournalPage {
+  projectId: ID!
+  branch: String!
+  ref: String!
+  headCommit: GitCommit
+  formatVersion: String
+  entries: [GitIntentEntry!]!
+  pageInfo: PageInfo!
+  truncated: Boolean!
+}
+
+"""
+Technical head of the Git intent journal: the current branch/ref tip, format
+version, count and writability. Agents normally read intent through Task and
+ContextBundle; this handle is for integrations, audit and recovery.
+"""
+type GitIntentHead {
+  projectId: ID!
+  branch: String!
+  ref: String!
+  headCommit: GitCommit
+  formatVersion: String
+  eventCount: Int!
+  writable: Boolean!
+  health: ProviderHealth!
+}
+
+"""
+Result of an optimistic-concurrency append to the Git intent journal.
+CONFLICT returns currentHead so the caller can retry without losing work;
+IDEMPOTENT_REPLAY means the event was already present. A successful append
+creates an immutable commit on the dedicated intent branch and makes the
+event visible to the canonical graph.
+"""
+type GitIntentAppendResult {
+  status: IntentWriteStatus!
+  event: IntentEvent
+  entry: GitIntentEntry
+  projectId: ID!
+  branch: String!
+  ref: String!
+  commit: GitCommit
+  currentHead: GitCommit
+  retryable: Boolean!
+  message: String
+}
+
+"""
+Result of synchronizing the local intent journal with its Git remote. The
+journal remains append-only: sync never rewrites recorded events.
+"""
+type GitIntentSyncResult {
+  projectId: ID!
+  branch: String!
+  ref: String!
+  direction: IntentSyncDirection!
+  localHead: GitCommit
+  remoteHead: GitCommit
+  status: IntentSyncStatus!
+  appended: Int!
+  errors: [String!]!
+}
+
+input GitIntentReadInput {
+  projectId: ID!
+  "Optional filter; omit to read the whole project journal."
+  taskId: ID
+  "Optional override; must resolve to a configured intent journal branch."
+  branch: String
+  after: Cursor
+  limit: Int = 50
+}
+
+input GitIntentAppendInput {
+  projectId: ID!
+  event: RecordIntentEventInput!
+  branch: String
+  "Optimistic concurrency guard; stale value yields CONFLICT with currentHead."
+  expectedHeadOid: String
+  commitMessage: String
+  "Idempotency key; identical key+content yields IDEMPOTENT_REPLAY."
+  idempotencyKey: String
+}
+
+input GitIntentSyncInput {
+  projectId: ID!
+  branch: String
+  direction: IntentSyncDirection = BIDIRECTIONAL
+  remote: String
+  expectedHeadOid: String
+}
+
+# ---------------------------------------------------------------------------
 # Code graph extraction and task results
 # ---------------------------------------------------------------------------
 
@@ -1442,6 +1602,13 @@ extend type Query {
   context(request: ContextRequestInput!): ContextBundle!
   search(input: SearchInput!): SearchResultPage!
 
+  "Descriptive handle: where and how this project's durable intent history is stored."
+  intentStore(projectId: ID!): IntentStoreDescriptor!
+  "Technical handle: current head of the Git intent journal."
+  gitIntentHead(projectId: ID!, branch: String): GitIntentHead!
+  "Technical handle: read immutable Git intent journal entries with provenance."
+  gitIntentJournal(input: GitIntentReadInput!): GitIntentJournalPage!
+
   codeState(projectId: ID!, commitOid: String, includeWorkingTree: Boolean = false): CodeState!
   extractionRuns(projectId: ID!, taskId: ID, limit: Int = 20): [ExtractionRun!]!
 
@@ -1472,8 +1639,12 @@ extend type Mutation {
   addTaskRelation(input: AddTaskRelationInput!): TaskRelation!
   linkTaskExternal(taskId: ID!, ref: ExternalRefInput!): Task!
   linkTaskCommit(input: LinkTaskCommitInput!): Task!
-  "Records a prompt, agent comment or other intent event in the durable Intent Store and graph."
+  "Descriptive write handle: records a prompt, agent comment or other intent event in the configured Intent Store (Git journal by default) and materializes it in the graph."
   recordIntentEvent(input: RecordIntentEventInput!): IntentEvent!
+  "Technical write handle: appends one event to the Git intent journal with optimistic concurrency and idempotency."
+  appendGitIntentEvent(input: GitIntentAppendInput!): GitIntentAppendResult!
+  "Technical handle: synchronizes the Git intent journal with its remote without rewriting recorded events."
+  syncGitIntentJournal(input: GitIntentSyncInput!): GitIntentSyncResult!
 
   requestExtraction(projectId: ID!, commitOid: String): ExtractionRun!
   runCheck(input: RunCheckInput!): CheckRun!

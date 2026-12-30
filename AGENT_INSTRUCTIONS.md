@@ -103,6 +103,14 @@ Intent history is durable project history, not the last messages of a chat sessi
 
 Checks, tests, observability and infrastructure evidence have their own sources of truth and providers. The agent references those sources instead of copying their raw data, distinguishes their evidence from assertions, and never claims an outcome without the corresponding report. Mandatory checks are enforced by server-triggered gates after commits; optional checks may be selected by the agent. Mutating infrastructure actions go through schema-authorized operations with the provider's policy, risk and approval rules.
 
+### 4.8 Durable intent storage
+
+Intent history is stored by the configured Intent Store and materialized into the canonical graph. The default store is a Git-backed append-only journal on a dedicated branch, separate from the code branch: immutable event records with stable identities, content hashes and links to the task, its revisions and Git commits. The journal is the source of truth for intent history; the graph is a rebuildable projection and index over it.
+
+Intent writes are idempotent, never rewrite recorded events, and use optimistic concurrency: a conflicting append reports the current journal head and is retried rather than overwriting another writer's record. The configured branch, journal format and provider are discovered from the schema and registry, never hard-coded. The agent records intent through the schema's semantic handles; technical Git journal handles are used for integration, audit, recovery and explicit journal management, not as the normal authoring path.
+
+The journal stores compact intent records and references. Large payloads, logs, full artifacts and secrets or personal data are not committed there: keep a redacted summary, hash or reference, place restricted content in an access-controlled artifact store, and follow the retention policy. Alternative Intent Store providers (a tracker, external database or service) are permitted behind the same task/intent contract; a tracker may own task metadata while the durable journal records user and agent intent with explicit provenance.
+
 ## 5. Authoring semantic declarations
 
 ### 5.1 What to declare
