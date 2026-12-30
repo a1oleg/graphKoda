@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "0.1",
+  "formatVersion": "1.0",
+  "id": "urn:graphkoda:graphKoda:intent:evt-aafb9fef3131a650d5a2cfa7",
+  "eventId": "evt-aafb9fef3131a650d5a2cfa7",
+  "taskId": "task-my9zzrzg-d65f69",
+  "kind": "AGENT_COMMENT",
+  "actor": {
+    "id": "agent",
+    "kind": "AGENT",
+    "displayName": "Agent"
+  },
+  "content": "Final post-commit verification on head c2c0030: working tree clean; code graph 1302 files, 12163 nodes, 10885 edges; checks report chk-mya039i1-ea3520 outcome PASSED for markers.parse and graph.integrity.",
+  "contentHash": "1a05b9d4c9710ba513bd49e69e98ce6b17bcf030a606a4a7f1c4fddd0da6bc93",
+  "occurredAt": "2026-12-30T10:37:06.479Z",
+  "recordedAt": "2026-12-30T10:37:06.479Z",
+  "sessionRef": {
+    "providerId": "dsh",
+    "entityType": "session",
+    "externalId": "session-3fb87c16-6586-4dff-9c9b-90595355031a"
+  },
+  "idempotencyKey": "final-verification-dsh-graphkoda",
+  "provenance": "ASSERTED",
+  "sequence": 5
+}
