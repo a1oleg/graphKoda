@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "0.1",
+  "formatVersion": "1.0",
+  "id": "urn:graphkoda:graphKoda:intent:evt-f64d1b9f8c61a6e185e6267f",
+  "eventId": "evt-f64d1b9f8c61a6e185e6267f",
+  "taskId": "task-my9zzrzg-d65f69",
+  "kind": "AGENT_COMMENT",
+  "actor": {
+    "id": "agent",
+    "kind": "AGENT",
+    "displayName": "Agent"
+  },
+  "content": "Verified on this repository: plugin smoke test passed (intent append/replay, working tree untouched, graph extraction, passing and failing check cases). Live tools: gkd_context returned task context; gkd_sync indexed 1302 files, 12163 nodes, 10885 edges with no parse/anchor errors; gkd_checks report chk-mya02cmm-48ff89 outcome PASSED for markers.parse and graph.integrity. Plugin bundle installed and active; graphkoda/intent branch pushed to origin. Not yet implemented: GraphQL server, full extractors, tests/observability/infra providers, automatic commit hooks.",
+  "contentHash": "6bff027af656c62569617bddd38a8b121dc15b26e7b9aee3d7aedd4c4b8e6637",
+  "occurredAt": "2026-12-30T10:36:45.242Z",
+  "recordedAt": "2026-12-30T10:36:45.242Z",
+  "sessionRef": {
+    "providerId": "dsh",
+    "entityType": "session",
+    "externalId": "session-3fb87c16-6586-4dff-9c9b-90595355031a"
+  },
+  "idempotencyKey": "verification-dsh-graphkoda-plugin",
+  "provenance": "ASSERTED",
+  "sequence": 4
+}
