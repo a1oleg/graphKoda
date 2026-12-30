@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "0.1",
+  "formatVersion": "1.0",
+  "id": "urn:graphkoda:graphKoda:task:task-my9zzrzg-d65f69",
+  "taskId": "task-my9zzrzg-d65f69",
+  "projectId": "graphKoda",
+  "title": "Create and launch GraphKoda DSH agent plugin",
+  "description": "Build and install the DSH Host plugin and GraphKoda agent preset, verify tools on this repository.",
+  "state": "OPEN",
+  "relations": [],
+  "externalRefs": [],
+  "createdAt": "2026-12-30T10:34:20.967Z",
+  "updatedAt": "2026-12-30T10:34:20.967Z",
+  "readme": "Append-only intent journal. Events live in events/ and are immutable."
+}
