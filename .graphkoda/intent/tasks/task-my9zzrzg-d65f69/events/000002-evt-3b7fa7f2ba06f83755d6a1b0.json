@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "0.1",
+  "formatVersion": "1.0",
+  "id": "urn:graphkoda:graphKoda:intent:evt-3b7fa7f2ba06f83755d6a1b0",
+  "eventId": "evt-3b7fa7f2ba06f83755d6a1b0",
+  "taskId": "task-my9zzrzg-d65f69",
+  "kind": "PLAN",
+  "actor": {
+    "id": "agent",
+    "kind": "AGENT",
+    "displayName": "Agent"
+  },
+  "content": "MVP scope: DSH Host plugin with gkd_context, gkd_search, gkd_task, gkd_sync, gkd_checks; append-only Git intent journal on graphkoda/intent; lightweight code-graph index of files, symbols and @graphkoda markers; deterministic checks markers.parse and graph.integrity. Out of scope for this slice: GraphQL server, full language extractor, test/observability/infra providers, commit hooks.",
+  "contentHash": "b833767f3b1262518f5b93c13da5e8a0b7b94156c9091387cba8791cb03fd010",
+  "occurredAt": "2026-12-30T10:36:38.437Z",
+  "recordedAt": "2026-12-30T10:36:38.437Z",
+  "sessionRef": {
+    "providerId": "dsh",
+    "entityType": "session",
+    "externalId": "session-3fb87c16-6586-4dff-9c9b-90595355031a"
+  },
+  "idempotencyKey": "plan-dsh-graphkoda-mvp",
+  "provenance": "ASSERTED",
+  "sequence": 2
+}
