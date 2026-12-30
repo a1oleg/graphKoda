@@ -4,6 +4,7 @@
       config:
         intentBranch: graphkoda/intent
         intentRoot: .graphkoda/intent
+        endpoint: http://127.0.0.1:4310/graphql
         requiredChecks:
           - markers.parse
           - graph.integrity

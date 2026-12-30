@@ -97,6 +97,7 @@ function evaluateGraphIntegrity(index) {
       nodeIds: [anchor.nodeId],
       anchors: [
         {
+          kind: anchor.symbol ? 'SYMBOL' : 'FILE',
           repositoryPath: anchor.repositoryPath,
           symbol: anchor.symbol,
         },

@@ -9,6 +9,7 @@ import {
   gitRepositoryInfo,
 } from './lib/code-graph.js'
 import { runChecks, checkCatalog, latestCheckReport } from './lib/checks.js'
+import { createGraphqlClient, taskIdFromGraphqlId } from './lib/graphql-client.js'
 
 export const inject = ['tools']
 
@@ -19,6 +20,8 @@ const DEFAULT_CONFIG = {
   requiredChecks: ['markers.parse', 'graph.integrity'],
   authorName: 'GraphKoda Agent',
   authorEmail: 'graphkoda@local',
+  endpoint: '',
+  apiToken: '',
 }
 
 function findRepositoryRoot(startPath) {
@@ -144,6 +147,7 @@ function repoSummary(repoPath, gitInfo) {
 
 export function apply(ctx, rawConfig = {}) {
   const config = { ...DEFAULT_CONFIG, ...(rawConfig || {}) }
+  const graphql = createGraphqlClient(config)
   const sessionTasks = new Map()
 
   const tools = []
@@ -159,6 +163,47 @@ export function apply(ctx, rawConfig = {}) {
     [],
     async (args, exec) => {
       const repoPath = resolveRepositoryPath(ctx, config, exec)
+      const projectId = config.projectId || path.basename(repoPath)
+      if (graphql) {
+        const sessionId = sessionIdOf(exec)
+        const taskId = args.taskId || (sessionId ? sessionTasks.get(sessionId) : null) || null
+        if (args.refresh) {
+          await graphql(
+            'mutation GkdExtract($projectId: ID!) { requestExtraction(projectId: $projectId) { id status } }',
+            { projectId },
+          )
+        }
+        const request = {
+          projectId,
+          tokenBudget: Math.max(500, Math.min(16000, Number(args.tokenBudget) || 4000)),
+          include: ['TASK', 'INTENT', 'GRAPH', 'CHECKS', 'PROVIDERS'],
+        }
+        if (taskId) request.taskId = taskId
+        const data = await graphql(`
+          query GkdContext($request: ContextRequestInput!) {
+            context(request: $request) {
+              id projectId generatedAt
+              taskContext {
+                task { id title description state createdAt updatedAt }
+                activeRevision { id number summary state createdAt }
+                recentEvents { id kind content occurredAt recordedAt actor { id kind displayName } commit { oid } provenance }
+                constraints { id kind content occurredAt }
+                openQuestions { id kind content occurredAt }
+              }
+              graph {
+                rootIds truncated
+                nodes { id kind layer name properties provenance status schemaVersion }
+                edges { id kind layer from { id } to { id } properties provenance status schemaVersion }
+              }
+              codeState { id freshness workingTree generatedAt snapshot { id revision } extraction { id status errors } }
+              checks { id required status check { id ruleId version name } report { id outcome issues { ruleId severity message evidence } } }
+              providers { id kind name health }
+              budget { limitTokens usedTokens truncated omittedCount }
+            }
+          }
+        `, { request })
+        return JSON.stringify({ source: 'graphql', ...data.context }, null, 2)
+      }
       const gitInfo = gitRepositoryInfo(repoPath)
       const { index } = getCodeGraph(repoPath, { force: Boolean(args.refresh) })
       const store = makeStore(repoPath, config)
@@ -225,6 +270,26 @@ export function apply(ctx, rawConfig = {}) {
     ['query'],
     async (args, exec) => {
       const repoPath = resolveRepositoryPath(ctx, config, exec)
+      const projectId = config.projectId || path.basename(repoPath)
+      if (graphql) {
+        const data = await graphql(`
+          query GkdSearch($input: SearchInput!) {
+            search(input: $input) {
+              hits { id entityType name summary layer kind score }
+              pageInfo { hasNextPage endCursor }
+            }
+          }
+        `, {
+          input: {
+            projectId,
+            text: args.query,
+            layers: args.layers,
+            kinds: args.kinds,
+            limit: args.limit,
+          },
+        })
+        return JSON.stringify({ source: 'graphql', projectId, ...data.search }, null, 2)
+      }
       const { index } = getCodeGraph(repoPath, { force: Boolean(args.refresh) })
       return JSON.stringify({
         repository: repoPath,
@@ -265,6 +330,122 @@ export function apply(ctx, rawConfig = {}) {
       const attachedTaskId = sessionId ? sessionTasks.get(sessionId) : null
       const taskId = args.taskId || attachedTaskId || null
       const sessionRef = sessionId ? { providerId: 'dsh', entityType: 'session', externalId: sessionId } : undefined
+
+      if (graphql) {
+        const projectId = config.projectId || path.basename(repoPath)
+        if (args.action === 'list') {
+          const data = await graphql(`
+            query GkdTaskList($projectId: ID!) {
+              tasks(projectId: $projectId, limit: 100) {
+                items { id title description state createdAt updatedAt parent { id } }
+                pageInfo { hasNextPage }
+              }
+              intentStore(projectId: $projectId) { branch headCommit { oid } eventCount health }
+            }
+          `, { projectId })
+          return JSON.stringify({ source: 'graphql', ...data }, null, 2)
+        }
+        if (args.action === 'show') {
+          if (!taskId) return JSON.stringify({ error: 'no taskId and no task attached to this session' }, null, 2)
+          const data = await graphql(`
+            query GkdTaskShow($taskId: ID!) {
+              task(id: $taskId) {
+                id title description state createdAt updatedAt
+                parent { id }
+                children { id }
+                externalRefs { id providerId entityType externalId uri }
+                intentEvents(limit: 200) {
+                  items { id kind content occurredAt recordedAt actor { id kind displayName } commit { oid } provenance }
+                  pageInfo { hasNextPage }
+                }
+              }
+            }
+          `, { taskId })
+          if (!data.task) return JSON.stringify({ error: `task ${taskId} not found` }, null, 2)
+          return JSON.stringify({ source: 'graphql', task: data.task, events: data.task.intentEvents }, null, 2)
+        }
+        if (args.action === 'create') {
+          const data = await graphql(`
+            mutation GkdCreateTask($input: CreateTaskInput!) {
+              createTask(input: $input) { id title description state createdAt updatedAt }
+            }
+          `, {
+            input: {
+              projectId,
+              ...(args.taskId ? { id: args.taskId } : {}),
+              title: args.title || truncate(args.description || 'Untitled task', 120),
+              description: args.description,
+              parentTaskId: args.parentTaskId,
+            },
+          })
+          const createdTaskId = taskIdFromGraphqlId(data.createTask.id)
+          if (sessionId) sessionTasks.set(sessionId, createdTaskId)
+          return JSON.stringify({ source: 'graphql', taskId: createdTaskId, task: data.createTask }, null, 2)
+        }
+        if (args.action === 'record') {
+          if (!args.content) return JSON.stringify({ error: 'record requires content' }, null, 2)
+          let effectiveTaskId = taskId
+          if (!effectiveTaskId) {
+            const created = await graphql(`
+              mutation GkdCreateTaskForRecord($input: CreateTaskInput!) { createTask(input: $input) { id title } }
+            `, { input: { projectId, title: truncate(args.content, 120) } })
+            effectiveTaskId = taskIdFromGraphqlId(created.createTask.id)
+            if (sessionId) sessionTasks.set(sessionId, effectiveTaskId)
+          }
+          const input = {
+            taskId: effectiveTaskId,
+            kind: args.kind || 'AGENT_COMMENT',
+            content: args.content,
+            actor: {
+              kind: args.actorKind || 'AGENT',
+              displayName: args.actorKind === 'HUMAN' ? 'User' : 'Agent',
+            },
+          }
+          if (args.commitOid) input.commitOid = args.commitOid
+          if (sessionRef) input.sessionRef = sessionRef
+          const data = await graphql(`
+            mutation GkdRecordIntent($input: RecordIntentEventInput!) {
+              recordIntentEvent(input: $input) {
+                id kind content occurredAt recordedAt
+                actor { id kind displayName }
+                task { id title }
+                commit { oid }
+                provenance
+              }
+            }
+          `, { input })
+          return JSON.stringify({ source: 'graphql', taskId: effectiveTaskId, event: data.recordIntentEvent }, null, 2)
+        }
+        if (args.action === 'link_commit') {
+          if (!taskId) return JSON.stringify({ error: 'link_commit requires a taskId or an attached session task' }, null, 2)
+          const input = {
+            taskId,
+            ...(args.commitOid ? { commitOid: args.commitOid } : {}),
+            ...(args.role ? { role: args.role } : {}),
+          }
+          const data = await graphql(`
+            mutation GkdLinkCommit($input: LinkTaskCommitInput!) { linkTaskCommit(input: $input) { id title state } }
+          `, { input })
+          return JSON.stringify({ source: 'graphql', taskId, task: data.linkTaskCommit }, null, 2)
+        }
+        if (args.action === 'set_state') {
+          if (!taskId || !args.state) return JSON.stringify({ error: 'set_state requires taskId and state' }, null, 2)
+          const data = await graphql(`
+            mutation GkdSetState($taskId: ID!, $state: TaskState!) { setTaskState(taskId: $taskId, state: $state) { id title state } }
+          `, { taskId, state: args.state })
+          return JSON.stringify({ source: 'graphql', taskId, task: data.setTaskState }, null, 2)
+        }
+        if (args.action === 'relate') {
+          if (!taskId || !args.toTaskId || !args.relationKind) return JSON.stringify({ error: 'relate requires taskId, toTaskId and relationKind' }, null, 2)
+          const data = await graphql(`
+            mutation GkdRelate($input: AddTaskRelationInput!) {
+              addTaskRelation(input: $input) { id kind from { id } to { id } }
+            }
+          `, { input: { fromTaskId: taskId, toTaskId: args.toTaskId, kind: args.relationKind } })
+          return JSON.stringify({ source: 'graphql', taskId, relation: data.addTaskRelation }, null, 2)
+        }
+        return JSON.stringify({ error: `unknown action ${args.action}` }, null, 2)
+      }
 
       if (args.action === 'list') {
         return JSON.stringify({ store: store.status(), tasks: store.listTasks(Math.min(100, Number(args.limit) || 50)) }, null, 2)
@@ -347,6 +528,19 @@ export function apply(ctx, rawConfig = {}) {
     [],
     async (args, exec) => {
       const repoPath = resolveRepositoryPath(ctx, config, exec)
+      const projectId = config.projectId || path.basename(repoPath)
+      if (graphql) {
+        const extraction = await graphql(
+          'mutation GkdExtract($projectId: ID!) { requestExtraction(projectId: $projectId) { id status revision errors startedAt completedAt snapshot { id revision } } }',
+          { projectId },
+        )
+        const state = await graphql(`
+          query GkdCodeState($projectId: ID!) {
+            codeState(projectId: $projectId) { id freshness workingTree generatedAt snapshot { id revision } extraction { id status errors } }
+          }
+        `, { projectId })
+        return JSON.stringify({ source: 'graphql', projectId, extraction: extraction.requestExtraction, codeState: state.codeState }, null, 2)
+      }
       const gitInfo = gitRepositoryInfo(repoPath)
       const { index } = getCodeGraph(repoPath, { force: args.force !== false })
       const store = makeStore(repoPath, config)
@@ -383,6 +577,67 @@ export function apply(ctx, rawConfig = {}) {
     ['action'],
     async (args, exec) => {
       const repoPath = resolveRepositoryPath(ctx, config, exec)
+      const projectId = config.projectId || path.basename(repoPath)
+      if (graphql) {
+        if (args.action === 'list') {
+          const data = await graphql(`
+            query GkdCheckList($projectId: ID!) {
+              checkDefinitions(projectId: $projectId) {
+                id ruleId version name description severity deterministic scopeLayers triggers defaultRequired
+              }
+              checkPolicies(projectId: $projectId) {
+                id name onRequiredFailure
+                required { checkId version required severity }
+                optional { checkId version required severity }
+              }
+              checkRuns(projectId: $projectId, limit: 5) {
+                id required status
+                check { id name }
+                report { id outcome issues { ruleId severity message } }
+                startedAt completedAt
+              }
+            }
+          `, { projectId })
+          return JSON.stringify({ source: 'graphql', ...data }, null, 2)
+        }
+        if (args.action === 'run') {
+          if (args.refresh) {
+            await graphql(
+              'mutation GkdExtractForChecks($projectId: ID!) { requestExtraction(projectId: $projectId) { id status } }',
+              { projectId },
+            )
+          }
+          let ids = Array.isArray(args.checkIds) && args.checkIds.length ? args.checkIds : null
+          if (!ids) {
+            const policy = await graphql(`
+              query GkdRequiredChecks($projectId: ID!) { checkPolicies(projectId: $projectId) { required { checkId } } }
+            `, { projectId })
+            ids = policy.checkPolicies.flatMap(item => item.required.map(binding => binding.checkId))
+            if (!ids.length) ids = config.requiredChecks
+          }
+          const reports = []
+          for (const checkId of ids) {
+            const data = await graphql(`
+              mutation GkdRunCheck($input: RunCheckInput!) {
+                runCheck(input: $input) {
+                  id required status trigger
+                  check { id ruleId version name description severity deterministic }
+                  report {
+                    id outcome
+                    issues { ruleId severity message nodeIds edgeIds evidence suggestedAction }
+                    startedAt completedAt
+                  }
+                  startedAt completedAt
+                }
+              }
+            `, { input: { projectId, checkId } })
+            reports.push(data.runCheck)
+          }
+          const outcome = reports.some(report => report.report?.outcome === 'FAILED') ? 'FAILED' : 'PASSED'
+          return JSON.stringify({ source: 'graphql', projectId, outcome, reports }, null, 2)
+        }
+        return JSON.stringify({ error: `unknown action ${args.action}` }, null, 2)
+      }
       const gitInfo = gitRepositoryInfo(repoPath)
       if (args.action === 'list') {
         return JSON.stringify({
