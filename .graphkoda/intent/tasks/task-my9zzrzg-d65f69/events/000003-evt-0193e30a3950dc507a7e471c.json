@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "0.1",
+  "formatVersion": "1.0",
+  "id": "urn:graphkoda:graphKoda:intent:evt-0193e30a3950dc507a7e471c",
+  "eventId": "evt-0193e30a3950dc507a7e471c",
+  "taskId": "task-my9zzrzg-d65f69",
+  "kind": "COMMIT_LINK",
+  "actor": {
+    "id": "agent",
+    "kind": "AGENT",
+    "displayName": "Agent"
+  },
+  "content": "Linked commit c2c0030 (IMPLEMENTS): Add GraphKoda DSH plugin and agent preset",
+  "contentHash": "3597393f7de28c4f1de70b7153f1e1a2b246c544fb038e35a1a2a4cf9de8fc6e",
+  "occurredAt": "2026-12-30T10:36:41.947Z",
+  "recordedAt": "2026-12-30T10:36:41.947Z",
+  "sessionRef": {
+    "providerId": "dsh",
+    "entityType": "session",
+    "externalId": "session-3fb87c16-6586-4dff-9c9b-90595355031a"
+  },
+  "commitOid": "c2c0030",
+  "idempotencyKey": "link-commit-dsh-graphkoda-plugin",
+  "provenance": "ASSERTED",
+  "sequence": 3
+}
