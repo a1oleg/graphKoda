@@ -5,7 +5,11 @@ Version: 0.1-draft
 This SDL is the single source of truth for the GraphKoda transport and core
 graph API contract: payload shapes, identifiers, vocabularies, anchor kinds,
 provenance and assertion status values, validation vocabulary, registered
-core layer identifiers and illustrative examples.
+core layer identifiers and illustrative examples. It also defines the
+higher-level project contract that the graph-first agent operates on:
+task intent history, Git entities, code-graph snapshots, deterministic
+checks, test runs, observability signals, infrastructure, agent context and
+provider/extension descriptors.
 
 The agent-facing principles live in AGENT_INSTRUCTIONS.md (and its
 translations). Those documents are intentionally schema-independent and refer
@@ -377,4 +381,1102 @@ type Mutation {
   validation model.
   """
   validateGraph(request: ValidationRequest!): ValidationReport!
+}
+
+# ---------------------------------------------------------------------------
+# Higher-level GraphKoda contract
+#
+# The types below form typed views over the same canonical graph plus
+# references to external systems. A typed domain entity and its GraphNode
+# share one canonical id; the source of truth for each domain is documented
+# in the design notes. Raw high-volume payloads (logs, traces, test reports,
+# diffs, operation audits) live in provider storage and are referenced by
+# ArtifactRef or ExternalRef, not copied into graph properties.
+# ---------------------------------------------------------------------------
+
+"""
+Opaque pagination cursor. Its encoding is owned by the resolver and must not
+be parsed by clients.
+"""
+scalar Cursor
+
+enum ProviderKind {
+  INTENT_STORE
+  TRACKER
+  CODE_EXTRACTOR
+  CHECK
+  TEST
+  EXECUTION_ENGINE
+  OBSERVABILITY
+  INFRASTRUCTURE
+  EXTENSION
+}
+
+enum ProviderHealth {
+  HEALTHY
+  DEGRADED
+  UNAVAILABLE
+}
+
+enum OperationRisk {
+  READ_ONLY
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+type ProviderCapability {
+  name: String!
+  description: String
+  "True when the capability changes state outside the canonical graph."
+  mutating: Boolean!
+  risk: OperationRisk!
+}
+
+"""
+Describes one registered data source, tool adapter or extension. Providers
+are discoverable so the agent can request the right context without knowing
+provider-specific implementation details.
+"""
+type ProviderDescriptor {
+  id: ID!
+  kind: ProviderKind!
+  name: String!
+  version: String
+  description: String
+  schemaVersion: String
+  capabilities: [ProviderCapability!]!
+  health: ProviderHealth!
+  "Non-secret provider metadata and configuration summary."
+  metadata: JSON
+}
+
+enum ActorKind {
+  HUMAN
+  AGENT
+  SYSTEM
+  TRACKER
+}
+
+type Actor {
+  id: ID!
+  kind: ActorKind!
+  displayName: String
+  externalRef: ExternalRef
+}
+
+input ActorInput {
+  id: ID
+  kind: ActorKind!
+  displayName: String
+}
+
+"""
+A reference to an entity owned by an external system: a tracker issue, Git
+object, log/trace store, CI system, tracker project, etc. The reference is
+stable enough to resolve through its provider; full content is fetched from
+the provider on demand.
+"""
+type ExternalRef {
+  id: ID!
+  providerId: ID!
+  entityType: String!
+  externalId: String!
+  uri: String
+  version: String
+  contentHash: String
+  metadata: JSON
+}
+
+input ExternalRefInput {
+  providerId: ID!
+  entityType: String!
+  externalId: String!
+  uri: String
+  version: String
+  contentHash: String
+  metadata: JSON
+}
+
+type ArtifactRef {
+  id: ID!
+  providerId: ID
+  uri: String
+  contentHash: String!
+  mediaType: String
+  sizeBytes: Int
+  retention: String
+  createdAt: DateTime
+}
+
+type PageInfo {
+  hasNextPage: Boolean!
+  endCursor: Cursor
+}
+
+"""
+A compact search result pointing to a canonical entity. Summaries are
+bounded; drill down through the entity id, anchor or provider reference.
+"""
+type SearchHit {
+  id: ID!
+  entityType: String!
+  name: String
+  summary: String
+  layer: String
+  kind: String
+  score: Float
+  anchor: SourceAnchor
+}
+
+type SearchResultPage {
+  hits: [SearchHit!]!
+  pageInfo: PageInfo!
+}
+
+input SearchInput {
+  projectId: ID!
+  text: String
+  layers: [String!]
+  kinds: [String!]
+  entityTypes: [String!]
+  limit: Int = 20
+  after: Cursor
+}
+
+# ---------------------------------------------------------------------------
+# Task history and intent
+# ---------------------------------------------------------------------------
+
+enum TaskState {
+  OPEN
+  IN_PROGRESS
+  BLOCKED
+  IN_REVIEW
+  DONE
+  CANCELLED
+}
+
+"""
+USER_PROMPT and AGENT_COMMENT are the primary intent records. The remaining
+kinds capture structured intent evolution that should survive chat history:
+plans, decisions, questions and answers, constraints, requirements, commit
+links and notes mirrored from external systems.
+"""
+enum IntentEventKind {
+  USER_PROMPT
+  AGENT_COMMENT
+  PLAN
+  DECISION
+  QUESTION
+  ANSWER
+  CONSTRAINT
+  REQUIREMENT
+  COMMIT_LINK
+  EXTERNAL_NOTE
+}
+
+"""
+A project task or intent thread. parent/children and relations represent
+tracker hierarchy, nesting, dependencies and versioned intent structure.
+Commits, change sets and graph snapshots link the task to Git and code-graph
+entities. A task is stored durably by the configured Intent Store provider
+(Git by default) and materialized here as a canonical graph node.
+"""
+type Task {
+  id: ID!
+  projectId: ID!
+  title: String!
+  description: String
+  state: TaskState!
+  "The authority that owns the current state, e.g. local graph or tracker."
+  stateSource: String
+  parent: Task
+  children: [Task!]!
+  relations(kind: String): [TaskRelation!]!
+  intentEvents(kinds: [IntentEventKind!], limit: Int = 50, after: Cursor): IntentEventPage!
+  revisions: [TaskRevision!]!
+  results: [TaskResult!]!
+  commits: [GitCommit!]!
+  changeSets: [GitChangeSet!]!
+  snapshots: [GraphSnapshot!]!
+  latestSnapshot: GraphSnapshot
+  branches: [GitRef!]!
+  externalRefs: [ExternalRef!]!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type TaskPage {
+  items: [Task!]!
+  pageInfo: PageInfo!
+}
+
+"""
+An extensible task relation. Core kinds such as PARENT_OF, DEPENDS_ON,
+BLOCKS, RELATES_TO, DUPLICATES and IMPLEMENTS are conventions; tracker
+providers may add namespaced kinds.
+"""
+type TaskRelation {
+  id: ID!
+  from: Task!
+  to: Task!
+  kind: String!
+  provenance: ProvenanceKind!
+  source: ExternalRef
+}
+
+"""
+A versioned revision of task intent. A revision pins the intent events and
+the base/head Git commits that represent one planning or implementation
+iteration. Revisions are append-only; superseding intent creates a new
+revision or event instead of rewriting history.
+"""
+type TaskRevision {
+  id: ID!
+  task: Task!
+  number: Int!
+  summary: String
+  state: TaskState
+  events: [IntentEvent!]!
+  baseCommit: GitCommit
+  headCommit: GitCommit
+  createdAt: DateTime!
+}
+
+"""
+An immutable intent record. Prompts and agent comments are durable project
+history, not just chat messages. full content may live in contentRef when
+the event is large or redacted. sessionRef points at the originating session
+log; commit and trackerRef link the record to Git and tracker entities.
+"""
+type IntentEvent {
+  id: ID!
+  task: Task!
+  revision: TaskRevision
+  kind: IntentEventKind!
+  actor: Actor!
+  content: String
+  contentRef: ArtifactRef
+  occurredAt: DateTime!
+  recordedAt: DateTime!
+  sessionRef: ExternalRef
+  commit: GitCommit
+  trackerRef: ExternalRef
+  supersedes: IntentEvent
+  provenance: ProvenanceKind!
+}
+
+type IntentEventPage {
+  items: [IntentEvent!]!
+  pageInfo: PageInfo!
+}
+
+# ---------------------------------------------------------------------------
+# Git entities
+# ---------------------------------------------------------------------------
+
+enum GitRefKind {
+  BRANCH
+  TAG
+  REMOTE
+  OTHER
+}
+
+type GitRepository {
+  id: ID!
+  projectId: ID!
+  name: String!
+  url: String
+  defaultBranch: String
+  head: GitCommit
+}
+
+type GitCommit {
+  id: ID!
+  oid: String!
+  repository: GitRepository!
+  message: String
+  author: Actor
+  committedAt: DateTime!
+  parents: [GitCommit!]!
+  changes: [GitFileChange!]!
+  taskLinks: [Task!]!
+}
+
+type GitRef {
+  id: ID!
+  name: String!
+  kind: GitRefKind!
+  repository: GitRepository!
+  target: GitCommit!
+}
+
+type GitFileChange {
+  path: String!
+  oldPath: String
+  "OPEN vocabulary, e.g. ADDED, MODIFIED, DELETED, RENAMED."
+  kind: String!
+  additions: Int
+  deletions: Int
+  blobOid: String
+  language: String
+}
+
+"""
+The result of a task expressed as a Git range and its graph delta. It is the
+unit that checks and tests evaluate.
+"""
+type GitChangeSet {
+  id: ID!
+  projectId: ID!
+  base: GitCommit
+  head: GitCommit!
+  commits: [GitCommit!]!
+  files: [GitFileChange!]!
+  stats: JSON
+  diffRef: ArtifactRef
+}
+
+# ---------------------------------------------------------------------------
+# Code graph extraction and task results
+# ---------------------------------------------------------------------------
+
+enum ExtractionStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+enum Freshness {
+  FRESH
+  STALE
+  EXTRACTING
+  FAILED
+}
+
+type GraphDelta {
+  id: ID!
+  baseSnapshotId: ID
+  snapshotId: ID!
+  addedNodeIds: [ID!]!
+  updatedNodeIds: [ID!]!
+  removedNodeIds: [ID!]!
+  addedEdgeIds: [ID!]!
+  updatedEdgeIds: [ID!]!
+  removedEdgeIds: [ID!]!
+}
+
+type ExtractionRun {
+  id: ID!
+  projectId: ID!
+  providerId: ID
+  repository: GitRepository
+  commit: GitCommit
+  revision: String!
+  baseCommit: GitCommit
+  status: ExtractionStatus!
+  snapshot: GraphSnapshot
+  baseSnapshot: GraphSnapshot
+  delta: GraphDelta
+  errors: [String!]!
+  startedAt: DateTime!
+  completedAt: DateTime
+}
+
+"""
+The current state of code for the agent: a committed revision or working
+tree, the freshness of its graph snapshot, and the extraction that produced
+it. A stale graph must be reported as stale before the agent relies on it.
+"""
+type CodeState {
+  id: ID!
+  projectId: ID!
+  repository: GitRepository
+  commit: GitCommit
+  workingTree: Boolean!
+  snapshot: GraphSnapshot
+  baseSnapshot: GraphSnapshot
+  freshness: Freshness!
+  extraction: ExtractionRun
+  generatedAt: DateTime!
+}
+
+"""
+The complete evidence bundle for one task result: Git range, graph snapshot,
+delta, extraction, check runs, test runs and deployments that observed or
+verified the result.
+"""
+type TaskResult {
+  id: ID!
+  projectId: ID!
+  task: Task!
+  revision: TaskRevision
+  baseCommit: GitCommit
+  headCommit: GitCommit!
+  changeSet: GitChangeSet
+  snapshot: GraphSnapshot!
+  extraction: ExtractionRun
+  delta: GraphDelta
+  checkRuns: [CheckRun!]!
+  testRuns: [TestRun!]!
+  deployments: [Deployment!]!
+  createdAt: DateTime!
+}
+
+# ---------------------------------------------------------------------------
+# Deterministic checks
+# ---------------------------------------------------------------------------
+
+enum CheckTrigger {
+  POST_COMMIT
+  PRE_COMMIT
+  PULL_REQUEST
+  ON_DEMAND
+  SCHEDULED
+}
+
+enum ExecutionStatus {
+  QUEUED
+  RUNNING
+  PASSED
+  FAILED
+  INCONCLUSIVE
+  SKIPPED
+  ERROR
+}
+
+"""
+A registered deterministic check. ruleId and version identify the exact
+algorithm and its configuration contract; deterministic checks must produce
+the same outcome for the same snapshot, rule version and effective config.
+Checks may range from canonical static analysis to custom business-logic
+rules.
+"""
+type CheckDefinition {
+  id: ID!
+  ruleId: String!
+  version: String!
+  name: String!
+  description: String
+  providerId: ID
+  severity: ValidationSeverity!
+  deterministic: Boolean!
+  scopeLayers: [String!]!
+  triggers: [CheckTrigger!]!
+  defaultRequired: Boolean!
+  parametersSchema: JSON
+  implementation: ExternalRef
+}
+
+type CheckBinding {
+  checkId: ID!
+  version: String
+  required: Boolean!
+  severity: ValidationSeverity
+  config: JSON
+}
+
+"""
+A policy binds checks to a project, branch pattern or environment. Required
+checks are gates that run after each commit; optional checks are a catalog
+the agent may select on demand. onRequiredFailure describes the gate action:
+report, block or escalate.
+"""
+type CheckPolicy {
+  id: ID!
+  projectId: ID!
+  name: String!
+  description: String
+  branchPattern: String
+  environment: String
+  required: [CheckBinding!]!
+  optional: [CheckBinding!]!
+  onRequiredFailure: String
+}
+
+type CheckRun {
+  id: ID!
+  projectId: ID!
+  check: CheckDefinition!
+  policy: CheckPolicy
+  required: Boolean!
+  trigger: CheckTrigger!
+  task: Task
+  snapshot: GraphSnapshot!
+  baseSnapshot: GraphSnapshot
+  delta: GraphDelta
+  changeSet: GitChangeSet
+  status: ExecutionStatus!
+  report: ValidationReport
+  parameters: JSON
+  startedAt: DateTime
+  completedAt: DateTime
+}
+
+# ---------------------------------------------------------------------------
+# Traditional tests, fuzzing and custom execution engines
+# ---------------------------------------------------------------------------
+
+enum TestRunKind {
+  UNIT
+  INTEGRATION
+  CONTRACT
+  END_TO_END
+  PROPERTY
+  FUZZ
+  CUSTOM
+}
+
+enum TestOutcome {
+  PASSED
+  FAILED
+  SKIPPED
+  ERROR
+}
+
+type ExecutionEngine {
+  id: ID!
+  projectId: ID
+  providerId: ID!
+  name: String!
+  languages: [String!]!
+  capabilities: [String!]!
+  description: String
+  "Isolation model of the engine, e.g. container, sandbox or in-process."
+  isolation: String
+}
+
+type TestSuite {
+  id: ID!
+  projectId: ID!
+  name: String!
+  framework: String
+  language: String
+  providerId: ID
+  sourcePath: String
+  tests: [TestDefinition!]!
+}
+
+"""
+A test definition anchored to source. The anchor resolves to the canonical
+code-graph symbol or statement it exercises or verifies.
+"""
+type TestDefinition {
+  id: ID!
+  suiteId: ID!
+  name: String!
+  tags: [String!]!
+  anchor: SourceAnchor
+  kind: TestRunKind
+}
+
+type TestCounts {
+  total: Int!
+  passed: Int!
+  failed: Int!
+  skipped: Int!
+  errored: Int!
+}
+
+type TestResult {
+  id: ID!
+  test: TestDefinition
+  outcome: TestOutcome!
+  durationMs: Float
+  message: String
+  logRef: ArtifactRef
+  traceId: String
+}
+
+type FuzzFinding {
+  id: ID!
+  runId: ID!
+  inputRef: ArtifactRef
+  kind: String!
+  message: String
+  stackTrace: String
+  anchor: SourceAnchor
+}
+
+type FuzzCampaign {
+  id: ID!
+  seed: String
+  iterations: Int!
+  corpusRef: ArtifactRef
+  findings: [FuzzFinding!]!
+}
+
+"""
+A run of traditional tests, fuzzing or a custom execution engine. results
+and findings are bounded summaries; full reports are artifacts. A run is
+always tied to a snapshot/commit so evidence cannot drift from the code it
+observed.
+"""
+type TestRun {
+  id: ID!
+  projectId: ID!
+  task: Task
+  snapshot: GraphSnapshot
+  commit: GitCommit
+  changeSet: GitChangeSet
+  kind: TestRunKind!
+  engine: ExecutionEngine
+  suiteIds: [ID!]!
+  invocation: JSON
+  environment: JSON
+  status: ExecutionStatus!
+  counts: TestCounts!
+  results: [TestResult!]!
+  artifacts: [ArtifactRef!]!
+  fuzz: FuzzCampaign
+  startedAt: DateTime
+  completedAt: DateTime
+}
+
+# ---------------------------------------------------------------------------
+# Observability: logs, traces and metrics
+# ---------------------------------------------------------------------------
+
+enum SignalKind {
+  LOG
+  TRACE
+  METRIC
+}
+
+type SignalReference {
+  providerId: ID!
+  signalKind: SignalKind!
+  id: String!
+  uri: String
+  summary: String
+  observedAt: DateTime
+  relatedEntityIds: [ID!]!
+}
+
+type LogEntry {
+  id: ID!
+  timestamp: DateTime!
+  severity: String!
+  message: String
+  attributes: JSON
+  service: String
+  traceId: String
+  spanId: String
+  resourceId: ID
+  artifact: ArtifactRef
+}
+
+type LogPage {
+  entries: [LogEntry!]!
+  nextCursor: Cursor
+  truncated: Boolean!
+}
+
+type Span {
+  spanId: String!
+  parentSpanId: String
+  name: String!
+  service: String
+  kind: String
+  startTime: DateTime
+  durationMs: Float
+  status: String
+  attributes: JSON
+  events: JSON
+}
+
+type Trace {
+  traceId: String!
+  spans: [Span!]!
+  startTime: DateTime
+  durationMs: Float
+  status: String
+  service: String
+  attributes: JSON
+}
+
+type TraceSearchPage {
+  traces: [Trace!]!
+  nextCursor: Cursor
+  truncated: Boolean!
+}
+
+type MetricPoint {
+  timestamp: DateTime!
+  value: Float!
+}
+
+type MetricSeries {
+  name: String!
+  labels: JSON
+  unit: String
+  points: [MetricPoint!]!
+}
+
+input TimeWindowInput {
+  from: DateTime!
+  to: DateTime!
+}
+
+input LogQueryInput {
+  projectId: ID!
+  providerId: ID
+  window: TimeWindowInput!
+  service: String
+  severityAtLeast: String
+  text: String
+  traceId: String
+  commitOid: String
+  taskId: ID
+  limit: Int = 100
+  cursor: Cursor
+}
+
+input TraceSearchInput {
+  projectId: ID!
+  providerId: ID
+  window: TimeWindowInput!
+  service: String
+  operation: String
+  status: String
+  minDurationMs: Float
+  commitOid: String
+  taskId: ID
+  limit: Int = 20
+  cursor: Cursor
+}
+
+input MetricQueryInput {
+  projectId: ID!
+  providerId: ID
+  window: TimeWindowInput!
+  metric: String!
+  selector: JSON
+  stepSeconds: Int
+  limit: Int
+}
+
+# ---------------------------------------------------------------------------
+# Infrastructure layer (orchestrator API and other providers)
+# ---------------------------------------------------------------------------
+
+enum ResourceHealth {
+  HEALTHY
+  DEGRADED
+  UNHEALTHY
+  UNKNOWN
+}
+
+enum InfraOperationStatus {
+  PLANNED
+  PENDING_APPROVAL
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+type InfraEnvironment {
+  id: ID!
+  projectId: ID!
+  providerId: ID!
+  name: String!
+  kind: String
+  labels: JSON
+}
+
+type InfraResource {
+  id: ID!
+  projectId: ID!
+  providerId: ID!
+  externalId: String!
+  kind: String!
+  name: String!
+  environment: InfraEnvironment
+  status: String
+  health: ResourceHealth!
+  labels: JSON
+  relations(kind: String): [InfraRelation!]!
+  observedAt: DateTime
+}
+
+type InfraRelation {
+  from: InfraResource!
+  to: InfraResource!
+  kind: String!
+  observedAt: DateTime
+}
+
+type Deployment {
+  id: ID!
+  projectId: ID!
+  providerId: ID!
+  environment: InfraEnvironment!
+  resources: [InfraResource!]!
+  commit: GitCommit
+  task: Task
+  revision: String
+  status: String!
+  startedAt: DateTime
+  completedAt: DateTime
+}
+
+"""
+A requested infrastructure operation. Mutating operations are gated by the
+provider policy, may require approval, must be idempotent by
+idempotencyKey, and always produce an audit artifact. The agent usually
+requests an operation; it does not bypass the orchestrator/API layer.
+"""
+type InfraOperation {
+  id: ID!
+  projectId: ID!
+  providerId: ID!
+  kind: String!
+  targets: [InfraResource!]!
+  parameters: JSON
+  risk: OperationRisk!
+  status: InfraOperationStatus!
+  requestedBy: Actor!
+  approvedBy: Actor
+  task: Task
+  reason: String
+  idempotencyKey: String!
+  result: JSON
+  error: String
+  auditRef: ArtifactRef
+  startedAt: DateTime
+  completedAt: DateTime
+}
+
+# ---------------------------------------------------------------------------
+# Agent context bundle and extensibility
+# ---------------------------------------------------------------------------
+
+enum ContextSection {
+  TASK
+  INTENT
+  GRAPH
+  CHECKS
+  TESTS
+  OBSERVABILITY
+  INFRASTRUCTURE
+  PROVIDERS
+}
+
+"""
+A bounded request for context. tokenBudget is a soft limit the resolver
+must respect by summarizing, truncating or omitting items and reporting the
+omission. rootIds plus layers, kinds and depth select the graph slice;
+taskId selects task intent and recent evidence. The resolver records which
+snapshot/revision each part came from.
+"""
+input ContextRequestInput {
+  projectId: ID
+  taskId: ID
+  rootIds: [ID!]
+  layers: [String!]
+  kinds: [String!]
+  depth: Int = 1
+  tokenBudget: Int = 4000
+  include: [ContextSection!]! = [TASK, INTENT, GRAPH]
+  timeWindow: TimeWindowInput
+}
+
+type GraphSlice {
+  rootIds: [ID!]!
+  nodes: [GraphNode!]!
+  edges: [GraphEdge!]!
+  truncated: Boolean!
+}
+
+type TaskContext {
+  task: Task!
+  activeRevision: TaskRevision
+  recentEvents: [IntentEvent!]!
+  constraints: [IntentEvent!]!
+  openQuestions: [IntentEvent!]!
+}
+
+type ContextBudget {
+  limitTokens: Int!
+  usedTokens: Int!
+  truncated: Boolean!
+  omittedCount: Int!
+}
+
+type ProvenanceNote {
+  subjectId: ID
+  source: String!
+  snapshotId: ID
+  revision: String
+  observedAt: DateTime
+  note: String
+}
+
+"""
+The single context object the graph-first agent requests before planning,
+editing or reporting. It is a bounded projection with explicit provenance
+and truncation metadata, never an unbounded dump of the graph or logs.
+"""
+type ContextBundle {
+  id: ID!
+  projectId: ID!
+  generatedAt: DateTime!
+  taskContext: TaskContext
+  graph: GraphSlice!
+  codeState: CodeState
+  checks: [CheckRun!]!
+  tests: [TestRun!]!
+  signals: [SignalReference!]!
+  infrastructure: [InfraResource!]!
+  deployments: [Deployment!]!
+  providers: [ProviderDescriptor!]!
+  provenance: [ProvenanceNote!]!
+  budget: ContextBudget!
+}
+
+"""
+A GraphQL SDL module registered by an extension. New domains add types,
+root fields and layer/kind vocabulary through such modules instead of
+changing the core contract; the active schema composes them.
+"""
+type SchemaExtension {
+  id: ID!
+  namespace: String!
+  version: String!
+  providerId: ID
+  namespaces: [String!]!
+  sdlRef: ArtifactRef
+  active: Boolean!
+}
+
+# ---------------------------------------------------------------------------
+# Inputs for agent mutations
+# ---------------------------------------------------------------------------
+
+input CreateTaskInput {
+  projectId: ID!
+  id: ID
+  title: String!
+  description: String
+  parentTaskId: ID
+  state: TaskState = OPEN
+  externalRef: ExternalRefInput
+}
+
+input RecordIntentEventInput {
+  taskId: ID!
+  kind: IntentEventKind!
+  "Inline content for small events; large or redacted content uses contentRefId."
+  content: String
+  contentRefId: ID
+  actor: ActorInput
+  occurredAt: DateTime
+  revisionId: ID
+  sessionRef: ExternalRefInput
+  commitOid: String
+  trackerRef: ExternalRefInput
+  supersedesEventId: ID
+  provenance: ProvenanceKind = ASSERTED
+}
+
+input AddTaskRelationInput {
+  fromTaskId: ID!
+  toTaskId: ID!
+  kind: String!
+  source: ExternalRefInput
+}
+
+input LinkTaskCommitInput {
+  taskId: ID!
+  commitOid: String!
+  role: String
+}
+
+input RunCheckInput {
+  projectId: ID!
+  checkId: ID!
+  snapshotId: ID
+  commitOid: String
+  taskId: ID
+  parameters: JSON
+  trigger: CheckTrigger = ON_DEMAND
+}
+
+input RunTestsInput {
+  projectId: ID!
+  taskId: ID
+  snapshotId: ID
+  commitOid: String
+  kind: TestRunKind
+  engineId: ID
+  suiteIds: [ID!]
+  config: JSON
+}
+
+input InfraOperationInput {
+  projectId: ID!
+  providerId: ID
+  kind: String!
+  targetIds: [ID!]!
+  parameters: JSON
+  taskId: ID
+  reason: String
+  idempotencyKey: String
+}
+
+# ---------------------------------------------------------------------------
+# Root fields for the project knowledge and graph-first agent workflow
+# ---------------------------------------------------------------------------
+
+extend type Query {
+  "Describes registered providers; secrets are never returned."
+  providers(projectId: ID, kind: ProviderKind): [ProviderDescriptor!]!
+
+  task(id: ID!): Task
+  tasks(projectId: ID!, state: TaskState, parentTaskId: ID, limit: Int = 50, after: Cursor): TaskPage!
+  taskResult(taskId: ID!, snapshotId: ID): TaskResult
+  context(request: ContextRequestInput!): ContextBundle!
+  search(input: SearchInput!): SearchResultPage!
+
+  codeState(projectId: ID!, commitOid: String, includeWorkingTree: Boolean = false): CodeState!
+  extractionRuns(projectId: ID!, taskId: ID, limit: Int = 20): [ExtractionRun!]!
+
+  checkDefinitions(projectId: ID!): [CheckDefinition!]!
+  checkPolicies(projectId: ID!): [CheckPolicy!]!
+  checkRuns(projectId: ID!, taskId: ID, snapshotId: ID, limit: Int = 50): [CheckRun!]!
+
+  testSuites(projectId: ID!): [TestSuite!]!
+  executionEngines(projectId: ID): [ExecutionEngine!]!
+  testRuns(projectId: ID!, taskId: ID, snapshotId: ID, limit: Int = 50): [TestRun!]!
+
+  logs(query: LogQueryInput!): LogPage!
+  traces(query: TraceSearchInput!): TraceSearchPage!
+  trace(projectId: ID!, traceId: String!, providerId: ID): Trace
+  metrics(query: MetricQueryInput!): [MetricSeries!]!
+
+  infrastructureEnvironments(projectId: ID!): [InfraEnvironment!]!
+  infrastructureResources(projectId: ID!, environmentId: ID, kind: String, limit: Int = 100): [InfraResource!]!
+  deployments(projectId: ID!, environmentId: ID, commitOid: String, taskId: ID, limit: Int = 50): [Deployment!]!
+  infrastructureOperations(projectId: ID!, taskId: ID, status: InfraOperationStatus, limit: Int = 50): [InfraOperation!]!
+
+  schemaExtensions: [SchemaExtension!]!
+}
+
+extend type Mutation {
+  createTask(input: CreateTaskInput!): Task!
+  setTaskState(taskId: ID!, state: TaskState!): Task!
+  addTaskRelation(input: AddTaskRelationInput!): TaskRelation!
+  linkTaskExternal(taskId: ID!, ref: ExternalRefInput!): Task!
+  linkTaskCommit(input: LinkTaskCommitInput!): Task!
+  "Records a prompt, agent comment or other intent event in the durable Intent Store and graph."
+  recordIntentEvent(input: RecordIntentEventInput!): IntentEvent!
+
+  requestExtraction(projectId: ID!, commitOid: String): ExtractionRun!
+  runCheck(input: RunCheckInput!): CheckRun!
+  runTests(input: RunTestsInput!): TestRun!
+  requestInfraOperation(input: InfraOperationInput!): InfraOperation!
 }

@@ -7,28 +7,31 @@
 
 This document states the durable, schema-independent principles of working with GraphKoda: the division of responsibility between the agent and the system, the invariants of the canonical graph model, and the rules of the authoring, validation and repair loop. It deliberately names no schema fields, vocabulary values, layer identifiers, rule identifiers, payload examples or schema versions.
 
-The linked schema is the single source of truth for everything schematic: identifiers, vocabularies, payload shapes, the registered core layer catalog and its responsibilities, anchor semantics, provenance and assertion status values, validation vocabulary, the API contract and illustrative examples. The registered Layer Registry and validation rule descriptions are authoritative for project-specific and layer-specific extensions.
+The linked schema is the single source of truth for everything schematic: identifiers, vocabularies, payload shapes, the registered core layer catalog and its responsibilities, anchor semantics, provenance and assertion status values, validation vocabulary, task/intent history, checks, tests, observability, infrastructure, context and provider contracts, the API contract and illustrative examples. The registered Layer Registry and validation rule descriptions are authoritative for project-specific and layer-specific extensions.
 
 Read the schema and the registry for the current vocabulary before authoring. Never invent, guess or hard-code vocabulary from memory. Because the schema evolves independently, this document remains valid as written and does not need to change when the schema changes.
 
 ## 2. Division of responsibility
 
-GraphKoda turns source code and explicitly declared semantic facts into one canonical addressable graph so deterministic validators can evaluate structural and semantic constraints and return addressable feedback to the coding agent.
+GraphKoda connects source code, explicitly declared semantic facts and project evidence into one canonical addressable graph so deterministic validators and the coding agent can evaluate structural, semantic and evidentiary constraints and return addressable feedback.
 
 The coding agent authors:
 
 - implementation source code;
-- semantic declarations for information that source code alone cannot establish reliably.
+- semantic declarations for information that source code alone cannot establish reliably;
+- durable records of project intent: user prompts, meaningful agent comments and decisions, and links to commits and tracker entities.
 
 GraphKoda derives:
 
 - a language-specific syntax graph;
 - statically derivable semantic relationships;
+- code-graph snapshots and deltas for task results;
+- materialized task/intent history, checks, test runs, observability signals and infrastructure references linked to the canonical graph;
 - resolution of declarations to source elements;
 - ingestion into the one canonical graph;
 - validation reports returned as structured feedback.
 
-The agent does not duplicate facts that are deterministically extractable, does not define vocabulary, and does not weaken validation.
+The agent works graph-first: it requests the needed project context and evidence through the schema, records intent durably, and does not duplicate facts that are deterministically extractable, define vocabulary, or weaken validation.
 
 ## 3. System loop
 
@@ -91,6 +94,14 @@ One semantic entity has one node identity even when it participates in several l
 ### 4.6 Layer-scoped semantics
 
 Layer identifiers, node and edge kinds, properties and endpoint constraints come only from the registered catalog. Layer responsibilities guide what is worth declaring; they never authorize inventing vocabulary or treating a syntax construct as a business concept.
+
+### 4.7 Graph-first work
+
+Project context is obtained from the schema as bounded, provenance-tagged context: task intent history, the relevant graph slice, code-graph state, checks, test evidence and, when needed, observability and infrastructure references. The agent requests only the context needed for the current step, respects the context budget and truncation markers, and never treats a stale graph snapshot as current.
+
+Intent history is durable project history, not the last messages of a chat session. Prompts, meaningful agent comments and decisions, and links to commits and tracker entities are recorded through the schema in the configured append-only Intent Store; session references support traceability but do not replace the durable record.
+
+Checks, tests, observability and infrastructure evidence have their own sources of truth and providers. The agent references those sources instead of copying their raw data, distinguishes their evidence from assertions, and never claims an outcome without the corresponding report. Mandatory checks are enforced by server-triggered gates after commits; optional checks may be selected by the agent. Mutating infrastructure actions go through schema-authorized operations with the provider's policy, risk and approval rules.
 
 ## 5. Authoring semantic declarations
 
