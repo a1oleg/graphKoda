@@ -22,6 +22,7 @@
     "graph:orchestrator:ensure": "node ./dev/ensureOrchestrator.mjs",
     "graph:orchestrator:check": "node ./dev/checkOrchestratorHealth.mjs",
     "graph:graphkoda-api": "node ./graph/packages/graphkoda-api/src/server.mjs",
+    "graph:dsh:supergraph": "node ./graph/dsh-extract/extractDshSupergraph.mjs",
     "graph:openapi:export": "node ./dev/exportOrchestratorOpenApi.mjs",
     "graph:annotations:check": "node ./dev/checkAnnotationResolver.mjs",
     "graph:neo4j:start": "node ./dev/neo4j/startNeo4jServer.mjs",
@@ -100,6 +101,7 @@
     "tsx": "^4.21.0",
     "typescript": "^6.0.2",
     "vite": "^8.0.16",
+    "yaml": "^2.9.1",
     "zod": "^4.4.3"
   }
 }
