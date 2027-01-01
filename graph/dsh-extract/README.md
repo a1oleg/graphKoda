@@ -105,3 +105,30 @@ The verifier checks graph integrity and real composition examples from this
 checkout, including `standard` preset → `tool-fs` row → package/source →
 registered `read`/`write`/`edit` tools, `tools` service ownership, and the
 persona prompt sections.
+
+## Diagram
+
+`dev/renderDshSupergraphDrawio.mjs` renders the extracted supergraph to a
+three-page editable draw.io document:
+
+```powershell
+npm run graph:dsh:drawio
+```
+
+Output: `graph/draw/DSH-Supergraph.drawio`.
+
+Pages:
+
+1. **Supergraph anatomy** — real entity counts and relation kinds.
+2. **Standard preset** — the 32 rows / 30 target packages of the web-app
+   `standard.patch.yml`, grouped into readable capability categories.
+3. **Service wiring** — selected standard-preset packages and their extracted
+   `REQUIRES_SERVICE` edges with `PROVIDES_SERVICE` providers.
+
+The diagram is validated through gkExplorer's rendered draw.io engine:
+
+```powershell
+node C:\GitHub\gkExplorer\src\cli.mjs validate_diagram --file C:\GitHub\graphKoda\graph\draw\DSH-Supergraph.drawio --mode rendered --page 0
+node C:\GitHub\gkExplorer\src\cli.mjs validate_diagram --file C:\GitHub\graphKoda\graph\draw\DSH-Supergraph.drawio --mode rendered --page 1
+node C:\GitHub\gkExplorer\src\cli.mjs validate_diagram --file C:\GitHub\graphKoda\graph\draw\DSH-Supergraph.drawio --mode rendered --page 2
+```
