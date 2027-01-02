@@ -151,9 +151,12 @@ Output: `graph/draw/DSH-Agent-Execution.drawio` with pages:
    overlay with real `IMPLEMENTED_BY` and `USES_TOOL` links.
 3. **Trace points** — logger placement per stage: DSH session events, hooks,
    `dsh-tool` observers and their payload fields.
+4. **Sequence view** — sequence-style lifelines for Inbox, AgentLoop, Session log,
+   SystemPrompt, LLM, Tools pipeline, FS tools and Shell tools, with semantic
+   stage IDs, trace-point annotations and retry/next-step self-loops.
 
 Validated through gkExplorer's rendered draw.io engine with zero findings on all
-three pages.
+four pages.
 
 ## Diagram
 

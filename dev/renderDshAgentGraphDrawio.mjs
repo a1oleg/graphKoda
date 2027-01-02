@@ -70,6 +70,13 @@ function edge(cellId, source, target, value, cellStyle, points = []) {
   return `<mxCell id="${escapeXml(cellId)}" value="${escapeXml(value)}" style="${cellStyle}" edge="1" parent="1" source="${escapeXml(source)}" target="${escapeXml(target)}"><mxGeometry relative="1" as="geometry">${waypoints}</mxGeometry></mxCell>`
 }
 
+function freeEdge(cellId, from, to, value, cellStyle, points = []) {
+  const waypoints = points.length
+    ? `<Array as="points">${points.map(point => `<mxPoint x="${point.x}" y="${point.y}" />`).join('')}</Array>`
+    : ''
+  return `<mxCell id="${escapeXml(cellId)}" value="${escapeXml(value)}" style="${cellStyle}" edge="1" parent="1"><mxGeometry relative="1" as="geometry"><mxPoint x="${from.x}" y="${from.y}" as="sourcePoint" /><mxPoint x="${to.x}" y="${to.y}" as="targetPoint" />${waypoints}</mxGeometry></mxCell>`
+}
+
 function edgeStyle(color = '#64748b', fontSize = 8.5, dashed = false) {
   return `edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=${color};strokeWidth=1.2;fontSize=${fontSize};fontColor=${color};labelBackgroundColor=#ffffff;jumpStyle=arc;jumpSize=6;${dashed ? 'dashed=1;' : ''}`
 }
@@ -339,6 +346,128 @@ function renderTracePoints(graph) {
   return page({ id: 'dsh-agent-trace-points', name: '3 · Trace points', width: 1150, height: y + 110, cells })
 }
 
+function renderSequence(graph) {
+  const { nodeById } = buildIndex(graph)
+  const cells = []
+  const stage = id => nodeById.get(id)?.properties?.label || id
+  const participants = [
+    ['inbox', 'Inbox', 'user messages'],
+    ['loop', 'AgentLoop', 'ReactLoopAgent'],
+    ['session', 'Session log', 'session.append'],
+    ['prompt', 'SystemPrompt', 'systemPrompt.assemble'],
+    ['llm', 'LLM', 'llm.stream'],
+    ['tools', 'Tools pipeline', 'tools.execute'],
+    ['fs', 'FS tools', 'read · write · edit'],
+    ['shell', 'Shell tools', 'bash · pwsh'],
+  ]
+  const startX = 40
+  const colWidth = 150
+  const gap = 36
+  const centerX = new Map()
+  participants.forEach(([key], index) => {
+    const x = startX + index * (colWidth + gap)
+    centerX.set(key, x + colWidth / 2)
+  })
+  const headerY = 90
+  const headerHeight = 54
+  const firstMessageY = 190
+  const step = 54
+  const lastMessageY = firstMessageY + 21 * step
+  const lifelineBottom = lastMessageY + 70
+  const pageWidth = Math.max(1580, startX * 2 + participants.length * colWidth + (participants.length - 1) * gap)
+  const pageHeight = lifelineBottom + 90
+
+  cells.push(vertex('s-title', 'DSH agent execution — sequence view', titleStyle(22), 40, 20, 1500, 40))
+  cells.push(vertex(
+    's-subtitle',
+    'Actual turn/step flow from dsh-agent-graph.json, annotated with semantic stage IDs from agent-stages.json. Dashed arrows are returns / streamed / recorded responses; self-loops show the retry and next-step loops.',
+    subtitleStyle(),
+    40, 62, 1500, 30,
+  ))
+
+  for (const [key, label, sublabel] of participants) {
+    const headers = participants.map(([k]) => k)
+    const index = headers.indexOf(key)
+    const x = startX + index * (colWidth + gap)
+    const fill = key === 'llm' ? '#fff7ed' : key === 'tools' ? '#f3e8ff' : key === 'session' ? '#ecfdf5' : '#eef2ff'
+    const stroke = key === 'llm' ? '#f59e0b' : key === 'tools' ? '#8b5cf6' : key === 'session' ? '#10b981' : '#6366f1'
+    cells.push(vertex(
+      `s-participant-${key}`,
+      `${label}\n${sublabel}`,
+      style(fill, stroke, { fontSize: 10.5, fontStyle: 1, spacing: 6 }),
+      x, headerY, colWidth, headerHeight,
+    ))
+    cells.push(freeEdge(
+      `s-lifeline-${key}`,
+      { x: centerX.get(key), y: headerY + headerHeight + 6 },
+      { x: centerX.get(key), y: lifelineBottom },
+      '',
+      'endArrow=none;startArrow=none;html=1;dashed=1;dashPattern=6 4;strokeColor=#94a3b8;strokeWidth=1;',
+    ))
+  }
+
+  const colors = {
+    input: '#6366f1',
+    llm: '#ea580c',
+    tools: '#8b5cf6',
+    session: '#059669',
+    prompt: '#0284c7',
+    loop: '#db2777',
+  }
+  let messageIndex = 0
+  function message(y, fromKey, toKey, label, { color = '#475569', dashed = false } = {}) {
+    const x1 = centerX.get(fromKey)
+    const x2 = centerX.get(toKey)
+    const arrow = `${edgeStyle(color, 9, dashed)}startArrow=none;endArrow=block;endFill=1;verticalAlign=bottom;labelBackgroundColor=#ffffff;`
+    const id = `s-msg-${messageIndex++}`
+    cells.push(freeEdge(id, { x: x1, y }, { x: x2, y }, label, arrow))
+  }
+  function selfLoop(y, key, label, color) {
+    const x = centerX.get(key)
+    const styleValue = `${edgeStyle(color, 9)}startArrow=none;endArrow=block;endFill=1;verticalAlign=bottom;labelBackgroundColor=#ffffff;`
+    cells.push(freeEdge(
+      `s-self-${messageIndex++}`,
+      { x, y },
+      { x, y: y + 28 },
+      label,
+      styleValue,
+      [{ x: x + 42, y }, { x: x + 42, y: y + 28 }],
+    ))
+  }
+
+  let y = firstMessageY
+  message(y, 'loop', 'session', `turn/start\n${stage('stage:agent.turn')}`, { color: colors.session }); y += step
+  message(y, 'inbox', 'loop', `claim messages\n${stage('stage:agent.pre-step')}`, { color: colors.input }); y += step
+  message(y, 'loop', 'prompt', `assemble(context, toolStep)\n${stage('stage:agent.pre-step')}`, { color: colors.prompt }); y += step
+  message(y, 'prompt', 'loop', 'prompt + tool schemas', { color: colors.prompt, dashed: true }); y += step
+  message(y, 'loop', 'session', `system/message · user/message\n${stage('stage:agent.pre-step')}`, { color: colors.session }); y += step
+  message(y, 'loop', 'llm', `llm.stream(request)\n${stage('stage:agent.llm.request')}`, { color: colors.llm }); y += step
+  message(y, 'llm', 'loop', `assistant/stream frames\n${stage('stage:agent.llm.request')}`, { color: colors.llm, dashed: true }); y += step
+  message(y, 'llm', 'loop', `request-finish (reason, usage)\n${stage('stage:agent.llm.request')}`, { color: colors.llm, dashed: true }); y += step
+  selfLoop(y, 'loop', `retry next attempt\n${stage('stage:agent.retry')}`, colors.loop); y += step
+  message(y, 'loop', 'session', `assistant/message\n${stage('stage:agent.assistant.message')}`, { color: colors.session }); y += step
+  message(y, 'loop', 'tools', `tools.execute(batch)\n${stage('stage:agent.tool.batch')}`, { color: colors.tools }); y += step
+  message(y, 'tools', 'session', `tool/call · tool/result\n${stage('stage:agent.tool.batch')}`, { color: colors.session }); y += step
+  message(y, 'tools', 'fs', `read(path, offset, limit)\n${stage('stage:agent.tool.read-code')}`, { color: colors.tools }); y += step
+  message(y, 'fs', 'tools', 'file content', { color: colors.tools, dashed: true }); y += step
+  message(y, 'tools', 'fs', `write · edit · apply_patch\n${stage('stage:agent.tool.mutate-code')}`, { color: colors.tools }); y += step
+  message(y, 'fs', 'tools', 'result', { color: colors.tools, dashed: true }); y += step
+  message(y, 'tools', 'shell', `bash · pwsh\n${stage('stage:agent.tool.shell')}`, { color: colors.tools }); y += step
+  message(y, 'shell', 'tools', 'result', { color: colors.tools, dashed: true }); y += step
+  message(y, 'tools', 'loop', 'ToolBatchResult', { color: colors.tools, dashed: true }); y += step
+  message(y, 'loop', 'session', `step/end\n${stage('stage:agent.step.end')}`, { color: colors.session }); y += step
+  selfLoop(y, 'loop', `next step\nLOOP_BACK`, colors.loop); y += step
+  message(y, 'loop', 'session', `turn/end\n${stage('stage:agent.turn.end')}`, { color: colors.session }); y += step
+
+  cells.push(vertex(
+    's-footer',
+    'Trace points: turn/start · agent/pre-step · system/message · request/header · request/context · agent/assistant-stream · agent/request-finish\nassistant/message · tools/pre-execute · tools/execute · tools/post-execute · tools/result · tool/call · tool/result · step/end · turn/end · agent-stages.json → dsh.tracePoint',
+    subtitleStyle(),
+    40, lifelineBottom + 18, pageWidth - 80, 44,
+  ))
+  return page({ id: 'dsh-agent-sequence', name: '4 · Sequence view', width: pageWidth, height: pageHeight, cells })
+}
+
 const args = parseArgs(process.argv.slice(2))
 const graphPath = path.resolve(args.graph || path.join(defaultDataRoot(), 'deepseek-harness', 'dsh-agent-graph.json'))
 const outPath = path.resolve(args.out || path.join(ROOT, 'graph', 'draw', 'DSH-Agent-Execution.drawio'))
@@ -347,6 +476,7 @@ const pages = [
   renderStageFlow(graph),
   renderAnchors(graph),
   renderTracePoints(graph),
+  renderSequence(graph),
 ]
 const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<mxfile host="app.diagrams.net" agent="graphKoda DSH agent execution renderer" version="24.7.17" modified="${new Date().toISOString()}">${pages.join('')}</mxfile>\n`
 fs.mkdirSync(path.dirname(outPath), { recursive: true })
