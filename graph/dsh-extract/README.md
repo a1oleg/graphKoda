@@ -106,6 +106,55 @@ checkout, including `standard` preset → `tool-fs` row → package/source →
 registered `read`/`write`/`edit` tools, `tools` service ownership, and the
 persona prompt sections.
 
+## Agent execution graph
+
+`extractDshAgentGraph.mjs` extracts the actual execution graph of the DSH agent
+loop from `packages/core/agent-loop/src/agent.ts`, `index.ts` and the anchored
+tool sources. It emits:
+
+- agent functions/methods (`ReactLoopAgent.*`, `ToolsService.execute`, tool
+  handlers) and their call sites;
+- real loop nodes (`while`, `for-of`, `for-await-of`) with containing symbol and
+  source line;
+- session/hook event nodes from `session.append(...)` and `dispatch.*(...)`;
+- semantic stage nodes loaded from the separate
+  [`agent-stages.json`](./agent-stages.json) mapping;
+- `IMPLEMENTED_BY` / `USES_TOOL` edges from semantic stages to real code/tool
+  anchors;
+- `FLOWS_TO` / `BRANCH` / `LOOP_BACK` semantic transitions;
+- trace-point nodes (`dsh.tracePoint`) with logger strategy, event names,
+  payload fields and `OBSERVES_EVENT` / `OBSERVES_TOOL` edges.
+
+The mapping is deliberately separate from the extractor: the extractor discovers
+the technical graph; the mapping asserts what the stages mean and where their
+logger hooks are. The graph records `provenance=ASSERTED` for mapping-derived
+nodes and `INFERRED` for code-derived nodes.
+
+```powershell
+npm run graph:dsh:agent -- --repo C:\GitHub\deepseek-harness
+npm run graph:dsh:agent-verify
+```
+
+Output: `<dataRoot>/deepseek-harness/dsh-agent-graph.json`.
+
+The agent graph diagram is generated from that graph:
+
+```powershell
+npm run graph:dsh:agent-drawio
+```
+
+Output: `graph/draw/DSH-Agent-Execution.drawio` with pages:
+
+1. **Agent stage flow** — semantic stages and their FLOWS_TO / BRANCH / LOOP_BACK
+   transitions, including the turn, retry and step loops.
+2. **Code anchors & loops** — semantic stage → actual functions/calls/loops/tools
+   overlay with real `IMPLEMENTED_BY` and `USES_TOOL` links.
+3. **Trace points** — logger placement per stage: DSH session events, hooks,
+   `dsh-tool` observers and their payload fields.
+
+Validated through gkExplorer's rendered draw.io engine with zero findings on all
+three pages.
+
 ## Diagram
 
 `dev/renderDshSupergraphDrawio.mjs` renders the extracted supergraph to a

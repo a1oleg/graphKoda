@@ -1,0 +1,203 @@
+{
+  "schemaVersion": "0.1",
+  "id": "dsh-agent-stages",
+  "repository": "a1oleg/deepseek-harness",
+  "entryFiles": [
+    "packages/core/agent-loop/src/agent.ts",
+    "packages/core/agent-loop/src/index.ts"
+  ],
+  "stages": [
+    {
+      "id": "stage:agent.turn",
+      "label": "Turn loop",
+      "stageKind": "loop",
+      "order": 1,
+      "description": "Внешний цикл turn: захват входящих сообщений и переходы между шагами.",
+      "anchors": [
+        { "kind": "symbol", "file": "packages/core/agent-loop/src/agent.ts", "symbol": "ReactLoopAgent.turn" },
+        { "kind": "loop", "file": "packages/core/agent-loop/src/agent.ts", "enclosing": "ReactLoopAgent.turn", "loopKind": "while" }
+      ],
+      "tracePoints": [
+        { "id": "trace:turn.start", "strategy": "dsh-session-event", "event": "turn/start", "payload": ["turn"] }
+      ]
+    },
+    {
+      "id": "stage:agent.pre-step",
+      "label": "Pre-step · context assembly",
+      "stageKind": "operation",
+      "order": 2,
+      "description": "Захват inbox, выбор модели, сборка system prompt/инструментов и проекция runtime-context.",
+      "anchors": [
+        { "kind": "symbol", "file": "packages/core/agent-loop/src/agent.ts", "symbol": "ReactLoopAgent.preStep" },
+        { "kind": "call", "file": "packages/core/agent-loop/src/agent.ts", "enclosing": "ReactLoopAgent.preStep", "calleeIncludes": "systemPrompt.assemble" },
+        { "kind": "call", "file": "packages/core/agent-loop/src/agent.ts", "enclosing": "ReactLoopAgent.preStep", "calleeIncludes": "ToolStep.capture" }
+      ],
+      "tracePoints": [
+        { "id": "trace:pre-step", "strategy": "dsh-hook", "event": "agent/pre-step", "payload": ["turn", "step", "modelSelection", "messages"] },
+        { "id": "trace:system-message", "strategy": "dsh-session-event", "event": "system/message", "payload": ["turn", "step", "message"] }
+      ]
+    },
+    {
+      "id": "stage:agent.llm.request",
+      "label": "LLM request & stream",
+      "stageKind": "external-call",
+      "order": 3,
+      "description": "Подготовка запроса к модели, вызов llm.stream и чтение потока ассистента.",
+      "anchors": [
+        { "kind": "symbol", "file": "packages/core/agent-loop/src/agent.ts", "symbol": "ReactLoopAgent.prepareRequest" },
+        { "kind": "call", "file": "packages/core/agent-loop/src/agent.ts", "enclosing": "ReactLoopAgent.step", "calleeIncludes": "llm.stream" },
+        { "kind": "call", "file": "packages/core/agent-loop/src/agent.ts", "enclosing": "ReactLoopAgent.step", "calleeIncludes": "preparedCall?.stream" },
+        { "kind": "loop", "file": "packages/core/agent-loop/src/agent.ts", "enclosing": "ReactLoopAgent.step", "loopKind": "for-await-of" }
+      ],
+      "tracePoints": [
+        { "id": "trace:request.header", "strategy": "dsh-session-event", "event": "request/header", "payload": ["turn", "step", "header"] },
+        { "id": "trace:request.context", "strategy": "dsh-session-event", "event": "request/context", "payload": ["turn", "step", "provider", "model"] },
+        { "id": "trace:assistant-stream", "strategy": "dsh-hook", "event": "agent/assistant-stream", "payload": ["turn", "step", "frame"] },
+        { "id": "trace:request-finish", "strategy": "dsh-hook", "event": "agent/request-finish", "payload": ["turn", "step", "reason", "usage"] }
+      ]
+    },
+    {
+      "id": "stage:agent.retry",
+      "label": "Request attempt / retry loop",
+      "stageKind": "loop",
+      "order": 4,
+      "description": "Цикл повторных попыток запроса к LLM; решение retry приходит из agent/request-finish.",
+      "anchors": [
+        { "kind": "loop", "file": "packages/core/agent-loop/src/agent.ts", "enclosing": "ReactLoopAgent.step", "loopKind": "while", "conditionIncludes": "true" }
+      ],
+      "tracePoints": [
+        { "id": "trace:retry", "strategy": "dsh-hook", "event": "agent/request-finish", "payload": ["turn", "step", "reason", "action"], "note": "filter action.kind == retry" }
+      ]
+    },
+    {
+      "id": "stage:agent.assistant.message",
+      "label": "Assistant message commit",
+      "stageKind": "commit",
+      "order": 5,
+      "description": "Материализация assistant/message или assistant/attempt в durable session log.",
+      "anchors": [
+        { "kind": "call", "file": "packages/core/agent-loop/src/agent.ts", "enclosing": "ReactLoopAgent.step", "calleeIncludes": "session.append", "firstArg": "assistant/message" },
+        { "kind": "call", "file": "packages/core/agent-loop/src/agent.ts", "enclosing": "ReactLoopAgent.step", "calleeIncludes": "session.append", "firstArg": "assistant/attempt" }
+      ],
+      "tracePoints": [
+        { "id": "trace:assistant-message", "strategy": "dsh-session-event", "event": "assistant/message", "payload": ["turn", "step", "message", "usage"] },
+        { "id": "trace:assistant-attempt", "strategy": "dsh-session-event", "event": "assistant/attempt", "payload": ["turn", "step", "stream"] }
+      ]
+    },
+    {
+      "id": "stage:agent.tool.batch",
+      "label": "Tool batch dispatch",
+      "stageKind": "tool",
+      "order": 6,
+      "description": "Пакет tool-calls шага: pipeline/pre-execute, dispatch и post-execute; запись tool/call и tool/result.",
+      "anchors": [
+        { "kind": "call", "file": "packages/core/agent-loop/src/agent.ts", "enclosing": "ReactLoopAgent.step", "calleeIncludes": "tools.execute" },
+        { "kind": "symbol", "file": "packages/core/tools/src/index.ts", "symbol": "ToolsService.execute" },
+        { "kind": "tool", "package": "@deepseek-ai/dsh-tool-fs", "name": "read" },
+        { "kind": "tool", "package": "@deepseek-ai/dsh-tool-fs", "name": "write" },
+        { "kind": "tool", "package": "@deepseek-ai/dsh-tool-fs", "name": "edit" },
+        { "kind": "tool", "package": "@deepseek-ai/dsh-tool-fs", "name": "apply_patch" },
+        { "kind": "tool", "package": "@deepseek-ai/dsh-tool-bash", "name": "bash" },
+        { "kind": "tool", "package": "@deepseek-ai/dsh-tool-pwsh", "name": "pwsh" }
+      ],
+      "tracePoints": [
+        { "id": "trace:tools-pre-execute", "strategy": "dsh-hook", "event": "tools/pre-execute", "payload": ["callId", "name", "arguments"] },
+        { "id": "trace:tools-execute", "strategy": "dsh-hook", "event": "tools/execute", "payload": ["callId", "name", "arguments"] },
+        { "id": "trace:tools-post-execute", "strategy": "dsh-hook", "event": "tools/post-execute", "payload": ["callId", "name", "result"] },
+        { "id": "trace:tools-result", "strategy": "dsh-hook", "event": "tools/result", "payload": ["callId", "name", "result"] },
+        { "id": "trace:tool-call", "strategy": "dsh-session-event", "event": "tool/call", "payload": ["callId", "name", "arguments"] },
+        { "id": "trace:tool-result", "strategy": "dsh-session-event", "event": "tool/result", "payload": ["callId", "content"] }
+      ]
+    },
+    {
+      "id": "stage:agent.tool.read-code",
+      "label": "Read code · read tool",
+      "stageKind": "tool",
+      "order": 7,
+      "description": "Чтение кода и файлов инструментом read (tool-fs); сюда логируются путь, диапазон строк и результат.",
+      "anchors": [
+        { "kind": "tool", "package": "@deepseek-ai/dsh-tool-fs", "name": "read" },
+        { "kind": "symbol", "file": "packages/fs/tool-fs/src/read.ts", "symbol": "applyReadTool" }
+      ],
+      "tracePoints": [
+        { "id": "trace:read-code", "strategy": "dsh-tool", "toolNames": ["read"], "events": ["tool/call", "tool/result"], "payload": ["callId", "path", "offset", "limit", "content"] }
+      ]
+    },
+    {
+      "id": "stage:agent.tool.mutate-code",
+      "label": "Write / edit code",
+      "stageKind": "tool",
+      "order": 8,
+      "description": "Изменение кода инструментами write, edit и apply_patch (tool-fs).",
+      "anchors": [
+        { "kind": "tool", "package": "@deepseek-ai/dsh-tool-fs", "name": "write" },
+        { "kind": "tool", "package": "@deepseek-ai/dsh-tool-fs", "name": "edit" },
+        { "kind": "tool", "package": "@deepseek-ai/dsh-tool-fs", "name": "apply_patch" },
+        { "kind": "symbol", "file": "packages/fs/tool-fs/src/write.ts", "symbol": "applyWriteTool" },
+        { "kind": "symbol", "file": "packages/fs/tool-fs/src/edit.ts", "symbol": "applyEditTool" },
+        { "kind": "symbol", "file": "packages/fs/tool-fs/src/apply-patch.ts", "symbol": "applyApplyPatchTool" }
+      ],
+      "tracePoints": [
+        { "id": "trace:mutate-code", "strategy": "dsh-tool", "toolNames": ["write", "edit", "apply_patch"], "events": ["tool/call", "tool/result"], "payload": ["callId", "path", "result"] }
+      ]
+    },
+    {
+      "id": "stage:agent.tool.shell",
+      "label": "Shell / PowerShell tool",
+      "stageKind": "tool",
+      "order": 9,
+      "description": "Запуск shell-команд инструментами bash и pwsh.",
+      "anchors": [
+        { "kind": "tool", "package": "@deepseek-ai/dsh-tool-bash", "name": "bash" },
+        { "kind": "tool", "package": "@deepseek-ai/dsh-tool-pwsh", "name": "pwsh" }
+      ],
+      "tracePoints": [
+        { "id": "trace:shell", "strategy": "dsh-tool", "toolNames": ["bash", "pwsh"], "events": ["tool/call", "tool/result"], "payload": ["callId", "command", "timeoutMs", "result"] }
+      ]
+    },
+    {
+      "id": "stage:agent.step.end",
+      "label": "Step end",
+      "stageKind": "commit",
+      "order": 10,
+      "description": "Завершение шага: durable step/end и решение о следующем шаге или завершении turn.",
+      "anchors": [
+        { "kind": "call", "file": "packages/core/agent-loop/src/agent.ts", "enclosing": "ReactLoopAgent.turn", "calleeIncludes": "session.append", "firstArg": "step/end" }
+      ],
+      "tracePoints": [
+        { "id": "trace:step-end", "strategy": "dsh-session-event", "event": "step/end", "payload": ["turn", "step"] }
+      ]
+    },
+    {
+      "id": "stage:agent.turn.end",
+      "label": "Turn end",
+      "stageKind": "commit",
+      "order": 11,
+      "description": "Завершение turn (completed/blocked/error/aborted) и запись turn/end.",
+      "anchors": [
+        { "kind": "call", "file": "packages/core/agent-loop/src/agent.ts", "enclosing": "ReactLoopAgent.turn", "calleeIncludes": "session.append", "firstArg": "turn/end" }
+      ],
+      "tracePoints": [
+        { "id": "trace:turn-end", "strategy": "dsh-session-event", "event": "turn/end", "payload": ["turn", "reason"] }
+      ]
+    }
+  ],
+  "transitions": [
+    { "from": "stage:agent.turn", "to": "stage:agent.pre-step", "kind": "FLOWS_TO", "label": "next step" },
+    { "from": "stage:agent.pre-step", "to": "stage:agent.llm.request", "kind": "FLOWS_TO", "label": "request prepared" },
+    { "from": "stage:agent.llm.request", "to": "stage:agent.assistant.message", "kind": "FLOWS_TO", "label": "response ready" },
+    { "from": "stage:agent.llm.request", "to": "stage:agent.retry", "kind": "BRANCH", "label": "retry requested" },
+    { "from": "stage:agent.retry", "to": "stage:agent.llm.request", "kind": "LOOP_BACK", "label": "next attempt" },
+    { "from": "stage:agent.assistant.message", "to": "stage:agent.tool.batch", "kind": "BRANCH", "label": "tool calls present" },
+    { "from": "stage:agent.assistant.message", "to": "stage:agent.step.end", "kind": "BRANCH", "label": "no tool calls" },
+    { "from": "stage:agent.tool.batch", "to": "stage:agent.tool.read-code", "kind": "BRANCH", "label": "read" },
+    { "from": "stage:agent.tool.batch", "to": "stage:agent.tool.mutate-code", "kind": "BRANCH", "label": "write/edit" },
+    { "from": "stage:agent.tool.batch", "to": "stage:agent.tool.shell", "kind": "BRANCH", "label": "bash/pwsh" },
+    { "from": "stage:agent.tool.read-code", "to": "stage:agent.step.end", "kind": "FLOWS_TO", "label": "result recorded" },
+    { "from": "stage:agent.tool.mutate-code", "to": "stage:agent.step.end", "kind": "FLOWS_TO", "label": "result recorded" },
+    { "from": "stage:agent.tool.shell", "to": "stage:agent.step.end", "kind": "FLOWS_TO", "label": "result recorded" },
+    { "from": "stage:agent.step.end", "to": "stage:agent.pre-step", "kind": "LOOP_BACK", "label": "next step" },
+    { "from": "stage:agent.step.end", "to": "stage:agent.turn.end", "kind": "FLOWS_TO", "label": "turn complete" },
+    { "from": "stage:agent.turn.end", "to": "stage:agent.turn", "kind": "LOOP_BACK", "label": "next turn" }
+  ]
+}
