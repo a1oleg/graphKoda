@@ -14,6 +14,7 @@ function parseArgs(argv) {
   for (let index = 0; index < argv.length; index += 1) {
     if (argv[index] === '--graph' && argv[index + 1]) result.graph = argv[++index]
     else if (argv[index] === '--out' && argv[index + 1]) result.out = argv[++index]
+    else if (argv[index] === '--sequence-out' && argv[index + 1]) result.sequenceOut = argv[++index]
   }
   return result
 }
@@ -471,20 +472,25 @@ function renderSequence(graph) {
 const args = parseArgs(process.argv.slice(2))
 const graphPath = path.resolve(args.graph || path.join(defaultDataRoot(), 'deepseek-harness', 'dsh-agent-graph.json'))
 const outPath = path.resolve(args.out || path.join(ROOT, 'graph', 'draw', 'DSH-Agent-Execution.drawio'))
+const sequenceOutPath = path.resolve(args.sequenceOut || path.join(ROOT, 'graph', 'draw', 'DSH-Agent-Sequence.drawio'))
 const graph = JSON.parse(fs.readFileSync(graphPath, 'utf8'))
+const sequencePage = renderSequence(graph)
 const pages = [
   renderStageFlow(graph),
   renderAnchors(graph),
   renderTracePoints(graph),
-  renderSequence(graph),
+  sequencePage,
 ]
 const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<mxfile host="app.diagrams.net" agent="graphKoda DSH agent execution renderer" version="24.7.17" modified="${new Date().toISOString()}">${pages.join('')}</mxfile>\n`
+const sequenceXml = `<?xml version="1.0" encoding="UTF-8"?>\n<mxfile host="app.diagrams.net" agent="graphKoda DSH agent execution renderer" version="24.7.17" modified="${new Date().toISOString()}">${sequencePage}</mxfile>\n`
 fs.mkdirSync(path.dirname(outPath), { recursive: true })
 fs.writeFileSync(outPath, xml, 'utf8')
+fs.mkdirSync(path.dirname(sequenceOutPath), { recursive: true })
+fs.writeFileSync(sequenceOutPath, sequenceXml, 'utf8')
 console.log(JSON.stringify({
   ok: true,
   graph: graphPath,
   out: outPath,
+  sequenceOut: sequenceOutPath,
   pages: pages.length,
-  bytes: Buffer.byteLength(xml),
 }, null, 2))

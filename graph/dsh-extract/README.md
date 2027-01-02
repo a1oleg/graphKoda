@@ -158,6 +158,14 @@ Output: `graph/draw/DSH-Agent-Execution.drawio` with pages:
 Validated through gkExplorer's rendered draw.io engine with zero findings on all
 four pages.
 
+The sequence view is also written as a standalone file for direct opening:
+
+```powershell
+npm run graph:dsh:agent-drawio
+```
+
+`graph/draw/DSH-Agent-Sequence.drawio` contains the same sequence page alone.
+
 ## Diagram
 
 `dev/renderDshSupergraphDrawio.mjs` renders the extracted supergraph to a
